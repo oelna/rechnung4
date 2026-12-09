@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Desktop invoice layout and document editor.">
+  <title>Invoice Studio</title>
+  <link rel="stylesheet" href="./studio.css">
+  <style id="paper-rules"></style>
+  <script type="module" src="./src/ui.js"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+    <symbol id="i-select" viewBox="0 0 24 24"><path d="M5 3l14 11-7 1-3 6z"/></symbol>
+    <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 5h16M12 5v15m-4 0h8M4 5v3m16-3v3"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 9h18M3 14h18M10 4v16M15 4v16"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h3v3h-6z"/></symbol>
+    <symbol id="i-sign" viewBox="0 0 24 24"><path d="M4 16c5-14 8-11 5-2l-1 4c1 0 2-1 4-4 1 5 4-1 4 2h4M4 21h16"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
+  </defs></svg>
+  <header class="topbar">
+    <div class="brand"><div class="wordmark">Is</div><div><strong>Invoice Studio</strong><small>LAYOUT WORKSPACE</small></div></div>
+    <nav aria-label="Project actions">
+      <button id="library-open" type="button">Projects</button>
+      <button id="invoice-open" type="button">Invoice data</button>
+      <details class="menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div>
+        <button id="export-json" type="button">Native project JSON</button>
+        <button id="export-xml" type="button">XRechnung XML</button>
+        <button id="keys-open" type="button">Signing keys</button>
+      </div></details>
+    </nav>
+    <button id="print" class="primary" type="button"><svg aria-hidden="true"><use href="#i-print"/></svg>Print / PDF</button>
+  </header>
+  <main class="workbench" aria-label="Layout editor">
+    <aside class="tools" aria-label="Frame tools">
+      <button id="select" class="chosen" type="button" title="Selection and Move" aria-label="Selection and Move"><svg><use href="#i-select"/></svg></button>
+      <div class="tool-divider"></div>
+      <button id="add-text" type="button" title="Add text frame" aria-label="Add text frame"><svg><use href="#i-text"/></svg></button>
+      <button id="add-table" type="button" title="Add table frame" aria-label="Add table frame"><svg><use href="#i-table"/></svg></button>
+      <button id="add-qr" type="button" title="Add Girocode frame" aria-label="Add Girocode frame"><svg><use href="#i-qr"/></svg></button>
+      <button id="add-signature" type="button" title="Add signature frame" aria-label="Add signature frame"><svg><use href="#i-sign"/></svg></button>
+    </aside>
+    <aside class="left-panel" aria-label="Document structure">
+      <section><header><h2>Pages</h2><button id="add-page" class="icon" title="Add page" aria-label="Add page" type="button"><svg><use href="#i-plus"/></svg></button></header><div id="pages"></div></section>
+      <section class="layers-section"><header><h2>Layers</h2><small>THIS PAGE</small></header><div id="layers"></div></section>
+    </aside>
+    <section class="stage" aria-label="Document canvas">
+      <div class="docbar">
+        <label><span class="filename-icon" aria-hidden="true">▤</span><input id="project-name" aria-label="Project name" maxlength="160"></label>
+        <span class="doc-label">DESKTOP EDITION <span>01</span></span>
+      </div>
+      <div class="controlbar">
+        <span id="format-caption">A4 · Portrait</span>
+        <div><label><input id="grid" type="checkbox" checked> Grid</label><label><input id="snap" type="checkbox" checked> Snap</label></div>
+      </div>
+      <div id="viewport" tabindex="-1"><div id="artboards"></div></div>
+    </section>
+    <aside class="inspector" aria-label="Properties">
+      <header><h2>Properties</h2><small>INSPECTOR</small></header>
+      <div id="properties"></div>
+    </aside>
+  </main>
+  <footer class="statusbar"><div id="status" role="status">Ready</div><div id="metrics"></div><label>Zoom <select id="zoom"><option value=".55">55%</option><option value=".7" selected>70%</option><option value=".85">85%</option><option value="1">100%</option><option value="1.25">125%</option></select></label></footer>
+  <dialog id="library"><header><h2>Projects</h2><button type="button" data-close>Close</button></header><p>Saved in this browser. Export JSON to move a project or keep a backup.</p><div id="project-list"></div><footer><button id="project-import" type="button">Import JSON</button><button id="project-new" type="button" class="primary">New invoice</button><input id="import-file" type="file" accept=".json,application/json" hidden></footer></dialog>
+  <dialog id="invoice-dialog"><form id="invoice-form"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><p>These fields feed layout bindings and XRechnung. Invoice item tables supply amounts.</p><div id="invoice-fields"></div><footer><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
+  <dialog id="key-dialog"><header><h2>Signing keys</h2><button type="button" data-close>Close</button></header><div id="key-panel"></div></dialog>
+  <dialog id="export-dialog"><header><h2>XRechnung export</h2><button type="button" data-close>Close</button></header><div id="export-result"></div></dialog>
+  <noscript>Invoice Studio needs JavaScript to run.</noscript>
+</body>
+</html>

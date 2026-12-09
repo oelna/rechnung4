@@ -1,0 +1,33 @@
+{
+  "number": "TEST-2026-001",
+  "currency": "EUR",
+  "issueDate": "2026-12-06",
+  "deliveryDate": "2026-12-03",
+  "dueDate": "2027-01-05",
+  "buyerReference": "04011000-12350-85",
+  "seller": {
+    "name": "Beispiel & Design GmbH",
+    "street": "Teststraße 1",
+    "city": "Mannheim",
+    "postcode": "68163",
+    "country": "DE",
+    "email": "seller@example.com",
+    "vatId": "DE123456789",
+    "contactName": "Test Verkauf",
+    "phone": "+49 621 555123",
+    "iban": "DE75 5121 0800 1245 1261 99",
+    "bic": ""
+  },
+  "buyer": {
+    "name": "Beispiel Kunde GmbH",
+    "street": "Testweg 2",
+    "city": "Heidelberg",
+    "postcode": "69115",
+    "country": "DE",
+    "email": "buyer@example.com"
+  },
+  "lines": [
+    {"description": "Satz & Layout", "quantity": "1.5", "unitCode": "HUR", "unitPrice": "99.99", "taxRate": 19},
+    {"description": "Druckvorlage", "quantity": 3, "unitCode": "C62", "unitPrice": "12.3456", "taxRate": 7}
+  ]
+}
