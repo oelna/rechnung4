@@ -1,3 +1,6 @@
+import {parseDuration} from './duration.js';
+import {rowLine} from './billing.js';
+import {lineNetCents,centsNumber} from './money.js';
 /** A small, deliberately non-executable spreadsheet language. */
 class FormulaError extends Error {
   constructor(code, detail) {
@@ -174,6 +177,8 @@ function scalarNumber(value) {
   if (typeof value === 'string') {
     const trimmed = value.trim();
     if (!trimmed) return 0;
+    const minutes=parseDuration(trimmed);
+    if(minutes!==null&&Number.isFinite(minutes))return minutes/60;
     const normalized = /^[-+]?\d+,\d+$/.test(trimmed) ? trimmed.replace(',', '.') : trimmed;
     if (numberPattern.test(normalized) && Number.isFinite(Number(normalized))) return Number(normalized);
   }
@@ -189,11 +194,18 @@ export function evaluateCell(tables, tableId, rowId, colId) {
     const key = JSON.stringify([id, row, col]);
     if (active.has(key)) fail('#CYCLE!', 'Circular cell reference');
     if (memo.has(key)) return memo.get(key);
-    const { table, y } = resolve(tables, { tableId: id, rowId: row, colId: col });
+    const { table, x, y } = resolve(tables, { tableId: id, rowId: row, colId: col });
     const data = Object.hasOwn(table.rows[y].cells ?? {}, col) ? table.rows[y].cells[col] : undefined;
     active.add(key);
     try {
-      const value = data?.formula ? compute(data.formula) : data?.value ?? '';
+      let value;
+      const hourly=table.billing==='hourly',flat=table.rows[y].billing==='flat';
+      if(table.invoiceItems&&table.columns[x].role==='displayNet'&&(hourly?!flat:!data?.formula&&data?.value==='')){
+        const read=role=>{const column=table.columns.find(c=>c.role===role);return column?cell(id,row,column.id):'';};
+        const rate=hourly?(table.hourlyRate?.formula?compute(table.hourlyRate.formula):table.hourlyRate?.value??60):null;
+        const line=rowLine(table,table.rows[y],read,rate);
+        value=line?centsNumber(lineNetCents(line.quantity,line.unitPrice,line.priceBaseQuantity)):'';
+      }else value=data?.formula?compute(data.formula):data?.value??'';
       if (typeof value !== 'string' && typeof value !== 'number') fail('#VALUE!', 'Invalid cell value');
       memo.set(key, value);
       return value;
@@ -251,4 +263,9 @@ export function evaluateCell(tables, tableId, rowId, colId) {
     syntax('Unknown expression');
   }
   return cell(tableId, rowId, colId);
+}
+
+export function evaluateHourlyRate(tables,table){
+  const rate={id:'__hourly_rate__',columns:[{id:'amount'}],rows:[{id:'rate',cells:{amount:table.hourlyRate||{value:60}}}]};
+  return evaluateCell([...tables,rate],rate.id,'rate','amount');
 }

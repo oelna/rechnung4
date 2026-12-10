@@ -22,6 +22,14 @@ discounts or allowances, mixed currencies, attachments or additional payment
 methods are represented. Do not model those cases as standard-rate invoices
 to make the application export them.
 
+Hourly rows export their duration in minutes (`MIN`) and the hourly rate with
+`BaseQuantity` 60, so a duration such as 2h 5m is not rounded to decimal hours
+before computing its net amount. Flat fees export as quantity 1 (`C62`). This
+uses the [UBL price base quantity](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-InvoiceLine/cac-Price/cbc-BaseQuantity/)
+and the [line amount calculation](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/PEPPOL-EN16931-R120/).
+The hourly path has unit and browser coverage; the KoSIT results below refer
+to the existing fixtures, not a fresh validation of the hourly template.
+
 `validateInvoice(invoice)` returns field-level diagnostics.
 `buildXRechnung(invoice)` rejects inputs that fail those checks. Local
 checks are not a replacement for the official validator, your client's

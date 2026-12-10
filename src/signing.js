@@ -53,6 +53,7 @@ export function canonicalInvoicePayload(invoice) {
     throw new Error('Signing needs an invoice number, an ISO issue date and a currency.');
   if (!Array.isArray(invoice.lines) || !invoice.lines.length) throw new Error('Signing needs at least one invoice line.');
   // Ordered arrays, decimal strings, and explicit format version make the signed UTF-8 bytes stable.
+  const hasPriceBase=invoice.lines.some(line=>line.priceBaseQuantity!==undefined);
   const lines = invoice.lines.map((line, i) => [
     text(line.description),
     decimal(line.quantity, 8, 'Quantity on line ' + (i + 1)),
@@ -62,10 +63,11 @@ export function canonicalInvoicePayload(invoice) {
     decimal(line.netAmount, 2, 'Net amount on line ' + (i + 1), true),
     decimal(line.taxAmount, 2, 'Tax amount on line ' + (i + 1), true),
     decimal(line.grossAmount, 2, 'Gross amount on line ' + (i + 1), true),
+    ...(hasPriceBase?[decimal(line.priceBaseQuantity??1,8,'Price base quantity on line '+(i+1))]:[]),
   ]);
   const totals = ['net', 'tax', 'gross', 'due'].map(key => decimal(invoice.totals?.[key], 2, key + ' total', true));
   return JSON.stringify([
-    'invoice-studio-signature-v1',
+    hasPriceBase?'invoice-studio-signature-v2':'invoice-studio-signature-v1',
     number, issueDate, text(invoice.dueDate), currency,
     [text(invoice.seller?.name), text(invoice.seller?.vatId), text(invoice.seller?.taxId), text(invoice.seller?.iban).replace(/ /g, '').toUpperCase()],
     [text(invoice.buyer?.name), text(invoice.buyerReference)],

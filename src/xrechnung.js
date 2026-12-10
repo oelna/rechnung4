@@ -70,6 +70,7 @@ export function validateInvoice(invoice) {
     req(l.description, label + ' description');
     if (!decimal(l.quantity) || +l.quantity <= 0) errors.push(label + ' quantity must be positive with up to four decimal places.');
     if (!decimal(l.unitPrice) || +l.unitPrice < 0) errors.push(label + ' unit price must be non-negative with up to four decimal places.');
+    if(l.priceBaseQuantity!==undefined&&(!decimal(l.priceBaseQuantity)||+l.priceBaseQuantity<=0))errors.push(label+' price base quantity must be positive with up to four decimal places.');
     if (![7,19].includes(Number(l.taxRate))) errors.push(label + ' tax rate must be 7% or 19% in this export profile.');
     if (l.unitCode && !UNIT_CODES.has(clean(l.unitCode))) errors.push(label + ' unit code is unsupported. Use one of ' + [...UNIT_CODES].join(', ') + '.');
   });
@@ -101,7 +102,8 @@ export function buildXRechnung(invoice) {
     return block('InvoiceLine',field('ID',i+1),field('InvoicedQuantity',l.quantity,' unitCode="' + xml(l.unitCode || 'C62') + '"'),
       amount('LineExtensionAmount',amounts.lineAmounts[i]),block('Item',field('Name',l.description),
         block('ClassifiedTaxCategory',field('ID','S'),field('Percent',rate),block('TaxScheme',field('ID','VAT')))),
-      block('Price',field('PriceAmount',l.unitPrice,' currencyID="EUR"')));
+      block('Price',field('PriceAmount',l.unitPrice,' currencyID="EUR"'),
+        l.priceBaseQuantity!==undefined?field('BaseQuantity',l.priceBaseQuantity,' unitCode="'+xml(l.unitCode||'C62')+'"'):''));
   });
   const groups = amounts.groups.map(({rate,taxable,tax:groupTax}) =>
     block('TaxSubtotal',amount('TaxableAmount',taxable),amount('TaxAmount',groupTax),

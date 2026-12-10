@@ -1,0 +1,279 @@
+{
+  "version": 1,
+  "id": "59c6fd0c-a934-426f-9100-d23685be0c83",
+  "name": "Studio invoice · sample",
+  "pages": [
+    {
+      "id": "b6e312bb-7630-4b35-9807-b8285da17369",
+      "width": 210,
+      "height": 297,
+      "frames": [
+        {
+          "id": "7946ffcd-b369-4235-b998-279f487afb6b",
+          "type": "text",
+          "name": "Studio",
+          "x": 20,
+          "y": 18,
+          "w": 85,
+          "h": 24,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 11,
+            "bold": true,
+            "italic": false,
+            "align": "left"
+          },
+          "text": "STUDIO LINDEN\nDesign & direction"
+        },
+        {
+          "id": "70c178af-d8d1-46a2-90b0-f65f84b81bd4",
+          "type": "text",
+          "name": "Edition",
+          "x": 135,
+          "y": 18,
+          "w": 55,
+          "h": 10,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 9,
+            "bold": false,
+            "italic": false,
+            "align": "right"
+          },
+          "text": "INVOICE  /  001"
+        },
+        {
+          "id": "e8a5f914-7fce-461a-8a73-b14b00426e20",
+          "type": "text",
+          "name": "Invoice title",
+          "x": 20,
+          "y": 51,
+          "w": 170,
+          "h": 24,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 39,
+            "bold": true,
+            "italic": false,
+            "align": "left"
+          },
+          "text": "Invoice"
+        },
+        {
+          "id": "23c6db31-eb65-40b7-80ed-76cfef56513c",
+          "type": "text",
+          "name": "Invoice information",
+          "x": 20,
+          "y": 78,
+          "w": 170,
+          "h": 12,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 11,
+            "bold": false,
+            "italic": false,
+            "align": "left"
+          },
+          "text": "{{number}}  ·  Issued {{issueDate}}"
+        },
+        {
+          "id": "993f4905-eccd-4f3d-b33f-4308b0219130",
+          "type": "text",
+          "name": "Client address",
+          "x": 20,
+          "y": 98,
+          "w": 90,
+          "h": 30,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 10,
+            "bold": false,
+            "italic": false,
+            "align": "left"
+          },
+          "text": "BILL TO\n{{buyer.name}}\n{{buyer.street}}\n{{buyer.postcode}} {{buyer.city}}"
+        },
+        {
+          "id": "fbcbb06b-c6bb-4f1e-a4ff-5f3a42594e90",
+          "type": "table",
+          "name": "Items",
+          "x": 20,
+          "y": 138,
+          "w": 170,
+          "h": 42,
+          "style": {
+            "fontFamily": "Arial, sans-serif"
+          },
+          "columns": [
+            {
+              "id": "6f75ee0a-f5cf-4438-b77a-013bc007856c",
+              "label": "Description",
+              "role": "description",
+              "width": 42
+            },
+            {
+              "id": "25262d9a-734a-4917-9ec9-af8767f9f6e3",
+              "label": "Qty",
+              "role": "quantity",
+              "width": 11
+            },
+            {
+              "id": "3d98ca53-84a0-4853-8409-5f22aa43f15d",
+              "label": "Unit price",
+              "role": "unitPrice",
+              "width": 17
+            },
+            {
+              "id": "2d89d823-c527-49f0-8e80-6b42e581e3fc",
+              "label": "VAT %",
+              "role": "taxRate",
+              "width": 12
+            },
+            {
+              "id": "fb8855d3-2f73-4455-8da8-034492d1b269",
+              "label": "Net €",
+              "role": "displayNet",
+              "width": 18
+            }
+          ],
+          "rows": [
+            {
+              "id": "84a8717a-4b1c-4697-bc67-e872077f9b9c",
+              "cells": {
+                "6f75ee0a-f5cf-4438-b77a-013bc007856c": {
+                  "value": "Visual identity and layout"
+                },
+                "25262d9a-734a-4917-9ec9-af8767f9f6e3": {
+                  "value": 1
+                },
+                "3d98ca53-84a0-4853-8409-5f22aa43f15d": {
+                  "value": 620
+                },
+                "2d89d823-c527-49f0-8e80-6b42e581e3fc": {
+                  "value": 19
+                },
+                "fb8855d3-2f73-4455-8da8-034492d1b269": {
+                  "value": ""
+                }
+              }
+            },
+            {
+              "id": "dd7344ed-383f-487b-920f-3b6d2676e229",
+              "cells": {
+                "6f75ee0a-f5cf-4438-b77a-013bc007856c": {
+                  "value": "Production files"
+                },
+                "25262d9a-734a-4917-9ec9-af8767f9f6e3": {
+                  "value": 2
+                },
+                "3d98ca53-84a0-4853-8409-5f22aa43f15d": {
+                  "value": 90
+                },
+                "2d89d823-c527-49f0-8e80-6b42e581e3fc": {
+                  "value": 19
+                },
+                "fb8855d3-2f73-4455-8da8-034492d1b269": {
+                  "value": ""
+                }
+              }
+            }
+          ],
+          "invoiceItems": true
+        },
+        {
+          "id": "880daf6d-99f0-452c-80a2-4713c59907c5",
+          "type": "text",
+          "name": "Totals",
+          "x": 108,
+          "y": 191,
+          "w": 82,
+          "h": 30,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 14,
+            "bold": false,
+            "italic": false,
+            "align": "right"
+          },
+          "text": "Net  {{net}}\nVAT  {{vat}}\n**Total EUR  {{total}}**"
+        },
+        {
+          "id": "e0273631-242b-4448-b5fb-de818e83788e",
+          "type": "text",
+          "name": "Payment details",
+          "x": 20,
+          "y": 246,
+          "w": 110,
+          "h": 24,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 10,
+            "bold": false,
+            "italic": false,
+            "align": "left"
+          },
+          "text": "**Bank transfer**\n{{seller.name}}\n{{seller.iban}}"
+        },
+        {
+          "id": "949eb47d-6c40-4993-ab3d-38bb9b90856f",
+          "type": "text",
+          "name": "Footer",
+          "x": 20,
+          "y": 276,
+          "w": 170,
+          "h": 8,
+          "style": {
+            "fontFamily": "Arial, sans-serif",
+            "size": 8,
+            "bold": false,
+            "italic": false,
+            "align": "left"
+          },
+          "text": "STUDIO LINDEN  /  {{number}}"
+        }
+      ]
+    }
+  ],
+  "invoice": {
+    "number": "INV-2026-001",
+    "issueDate": "2026-12-06",
+    "dueDate": "2027-01-05",
+    "deliveryDate": "2026-12-03",
+    "buyerReference": "STUDIO-2026",
+    "currency": "EUR",
+    "seller": {
+      "name": "Studio Linden",
+      "street": "Lindenstraße 12",
+      "city": "Mannheim",
+      "postcode": "68163",
+      "country": "DE",
+      "email": "studio@example.com",
+      "endpoint": "studio@example.com",
+      "endpointScheme": "EM",
+      "vatId": "DE123456789",
+      "taxId": "",
+      "registrationId": "",
+      "contactName": "Studio Linden",
+      "phone": "+49 621 000000",
+      "iban": "DE89370400440532013000",
+      "bic": ""
+    },
+    "buyer": {
+      "name": "Nordlicht Design",
+      "street": "Hafenstraße 4",
+      "city": "Hamburg",
+      "postcode": "20457",
+      "country": "DE",
+      "email": "buyer@example.com",
+      "endpoint": "buyer@example.com",
+      "endpointScheme": "EM",
+      "vatId": "",
+      "taxId": "",
+      "registrationId": "",
+      "contactName": "",
+      "phone": "",
+      "iban": "",
+      "bic": ""
+    }
+  }
+}

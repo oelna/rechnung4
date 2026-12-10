@@ -1,15 +1,40 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {createProject,readProject,tableFrames} from '../src/model.js';
 import {invoiceFromProject,invoiceTotals} from '../src/invoice.js';
 import {buildXRechnung} from '../src/xrechnung.js';
+import {importProject} from '../src/storage.js';
 
 test('sample round-trips through native JSON and visual totals agree with XML',()=>{
   const project=createProject(true);
   assert.deepEqual(readProject(JSON.stringify(project)),project);
   const invoice=invoiceFromProject(project);
-  assert.deepEqual(invoiceTotals(invoice),{net:800,vat:152,total:952});
-  assert.match(buildXRechnung(invoice),/<cbc:PayableAmount currencyID="EUR">952.00</);
+  assert.deepEqual(invoiceTotals(invoice),{net:420,vat:79.8,total:499.8});
+  assert.match(buildXRechnung(invoice),/<cbc:PayableAmount currencyID="EUR">499.80</);
+});
+test('legacy quantity-based projects keep their layout and totals',()=>{
+  const project=readProject(readFileSync(new URL('./fixtures/legacy-project.json',import.meta.url),'utf8'));
+  assert.deepEqual(invoiceTotals(invoiceFromProject(project)),{net:800,vat:152,total:952});
+  assert.equal(tableFrames(project)[0].columns.length,5);
+});
+test('creates and imports projects when crypto.randomUUID is unavailable',()=>{
+  const descriptor=Object.getOwnPropertyDescriptor(crypto,'randomUUID');
+  Object.defineProperty(crypto,'randomUUID',{configurable:true,value:undefined});
+  try{
+    const project=createProject(true),text=JSON.stringify(project);
+    assert.deepEqual(readProject(text),project);
+    const imported=importProject(text,[project]);
+    assert.notEqual(imported.id,project.id);
+    assert.match(imported.id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.equal(imported.name,project.name+' (imported copy)');
+    assert.deepEqual(imported.pages,project.pages);
+    assert.deepEqual(invoiceFromProject(imported),invoiceFromProject(project));
+    assert.deepEqual(readProject(JSON.stringify(imported)),imported);
+  }finally{
+    if(descriptor)Object.defineProperty(crypto,'randomUUID',descriptor);
+    else delete crypto.randomUUID;
+  }
 });
 test('refuses invalid imported geometry or HTML-like frame types',()=>{
   const project=createProject(true);project.pages[0].frames[0].type='script';
@@ -18,9 +43,40 @@ test('refuses invalid imported geometry or HTML-like frame types',()=>{
   assert.throws(()=>readProject(JSON.stringify(project)),/geometry/);
 });
 test('tables keep the typed invoice mapping even when extra columns are present',()=>{
-  const project=createProject(true);const [table]=tableFrames(project);
+  const project=createProject(true);const table=tableFrames(project).find(t=>t.invoiceItems);
   table.columns.unshift({id:'extra',label:'Notes'});
   table.rows.forEach(r=>r.cells.extra={value:'internal'});
-  assert.equal(invoiceFromProject(project).lines[0].description,'Visual identity and layout');
-  assert.equal(invoiceFromProject(project).lines[0].unitPrice,620);
+  assert.equal(invoiceFromProject(project).lines[0].description,'Konzept Saison 2022/23');
+  assert.equal(invoiceFromProject(project).lines[0].unitPrice,60);
+});
+test('frame fonts, edited headings and row dividers round-trip without changing invoice data',()=>{
+  const project=createProject(true),invoice=invoiceFromProject(project),table=tableFrames(project).find(t=>t.invoiceItems);
+  project.pages[0].frames[0].style.fontFamily='"Avenir Next", sans-serif';
+  table.style.fontFamily='Georgia, serif';
+  table.columns[0].label='Services & design';
+  table.rows[0].divider={top:true,bottom:false,width:1.5};
+  table.rows[1].divider={top:false,bottom:true,width:.5};
+  const restored=readProject(JSON.stringify(project));
+  assert.deepEqual(restored,project);
+  assert.deepEqual(invoiceFromProject(restored),invoice);
+});
+test('existing projects without font or divider settings remain readable',()=>{
+  const project=createProject(true);
+  for(const frame of project.pages[0].frames){
+    if(frame.type==='text')delete frame.style.fontFamily;
+    else delete frame.style;
+  }
+  assert.deepEqual(readProject(JSON.stringify(project)),project);
+});
+test('rejects invalid imported fonts and row dividers',()=>{
+  const project=createProject(true),[table]=tableFrames(project);
+  for(const fontFamily of [42,'',' '.repeat(2),'a'.repeat(501)]){
+    table.style.fontFamily=fontFamily;
+    assert.throws(()=>readProject(JSON.stringify(project)),/font family/);
+  }
+  delete table.style;
+  for(const divider of [null,{top:'yes',bottom:false,width:1},{top:true,bottom:false,width:-1},{top:true,bottom:false,width:11}]){
+    table.rows[0].divider=divider;
+    assert.throws(()=>readProject(JSON.stringify(project)),/row divider/);
+  }
 });

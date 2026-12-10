@@ -1,0 +1,56 @@
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {chromium}=require('playwright');
+
+(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',args:['--no-sandbox']});
+  try{
+    const page=await browser.newPage({viewport:{width:1440,height:1000},acceptDownloads:true});
+    page.setDefaultTimeout(10000);
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(process.env.STUDIO_URL||'http://127.0.0.1:4173/');
+    const items=page.locator('table[aria-label="Items"]'),rates=page.locator('table[aria-label="Rates"]');
+    const cell=(r,c)=>items.locator('tbody tr').nth(r).locator('td').nth(c);
+    const totals=()=>items.locator('tfoot').innerText();
+    const edit=async(label,text)=>{await page.getByLabel(label,{exact:true}).fill(text);await page.getByLabel(label,{exact:true}).press('Enter');};
+    await page.getByText('Konzept Saison 2022/23',{exact:true}).waitFor();
+    assert.match(await totals(),/6h 40m/);assert.match(await totals(),/420,00 €/);assert.match(await totals(),/79,80 €/);assert.match(await totals(),/499,80 €/);
+    assert.equal(await items.locator('thead').count(),0);
+    await page.getByLabel('Grid',{exact:true}).uncheck();
+    await page.screenshot({path:'/tmp/invoice-studio-hourly.png'});
+    await rates.locator('tbody td').nth(2).click();await edit('Cell C1','90');
+    assert.equal(await cell(0,2).innerText(),'187,50 €');assert.match(await totals(),/737,80 €/);
+    await cell(0,1).click();await edit('Cell B1','2:45h');
+    assert.equal(await cell(0,2).innerText(),'247,50 €');assert.match(await totals(),/809,20 €/);
+    await cell(0,2).click();
+    assert.equal(await page.getByLabel('Cell C1',{exact:true}).getAttribute('readonly'),'true');
+    assert.equal(await page.getByLabel('Hourly rate · EUR or formula',{exact:true}).inputValue(),'=Rates!C1');
+    await cell(5,2).click();assert.equal(await page.getByLabel('Row billing',{exact:true}).inputValue(),'flat');
+    await edit('Cell C6','25');assert.match(await totals(),/815,15 €/);
+    await cell(0,0).click();await page.getByRole('button',{name:'+ Row',exact:true}).click();
+    await edit('Cell A2','Additional work');await cell(1,1).click();await edit('Cell B2','0h 30m');
+    assert.equal(await cell(1,2).innerText(),'45,00 €');assert.match(await totals(),/7h 50m/);assert.match(await totals(),/868,70 €/);
+    await cell(1,1).click();await edit('Cell B2','2h 99m');
+    assert.match(await page.locator('#status').innerText(),/Enter a duration/);
+    assert.equal(await cell(1,1).innerText(),'0h 30m');
+    await page.reload();await items.waitFor();assert.match(await totals(),/868,70 €/);
+    await page.locator('summary').click();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Native project JSON',exact:true}).click()]);
+    const json=await fs.readFile(await download.path(),'utf8');
+    await page.getByRole('button',{name:'Projects',exact:true}).click();
+    const [chooser]=await Promise.all([page.waitForEvent('filechooser'),page.getByRole('button',{name:'Import JSON',exact:true}).click()]);
+    await chooser.setFiles({name:'hourly.invoice.json',mimeType:'application/json',buffer:Buffer.from(json)});
+    await page.waitForFunction(()=>document.querySelector('#project-name').value.includes('imported copy'));
+    assert.match(await totals(),/868,70 €/);
+    await page.emulateMedia({media:'print'});
+    assert.match(await totals(),/868,70 €/);
+    assert.equal(await page.locator('.topbar').isVisible(),false);
+    await page.emulateMedia({media:'screen'});
+    await page.getByRole('button',{name:'Projects',exact:true}).click();await page.getByRole('button',{name:'New invoice',exact:true}).click();
+    assert.equal(await items.locator('tbody tr').count(),1);assert.match(await totals(),/0,00 €/);
+    await cell(0,0).click();await edit('Cell A1','Client work');await cell(0,1).click();await edit('Cell B1','2h 45m');
+    assert.equal(await cell(0,2).innerText(),'165,00 €');assert.match(await totals(),/196,35 €/);
+    assert.deepEqual(errors,[]);
+    console.log('Hourly browser checks: screenshot totals, shared rate, both duration formats, flat fees, inserted rows, invalid input, persistence/import, print, and new invoice defaults.');
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error);process.exit(1);});

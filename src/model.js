@@ -1,12 +1,22 @@
-export const id = () => crypto.randomUUID();
+import {compileFormula} from './formulas.js';
+export function id(){
+  if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
+  // getRandomValues is also available on HTTP origins where randomUUID is not.
+  const bytes=crypto.getRandomValues(new Uint8Array(16));
+  bytes[6]=(bytes[6]&0x0f)|0x40;
+  bytes[8]=(bytes[8]&0x3f)|0x80;
+  const hex=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
+  return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
+}
 export const formats = {A4:[210,297], A5:[148,210], A3:[297,420], Letter:[215.9,279.4]};
 export const partyFields = {name:'Legal name',street:'Street and number',city:'City',postcode:'Postal code',country:'Country code',email:'Email',endpoint:'Electronic address',endpointScheme:'Address scheme code',vatId:'VAT ID',taxId:'Tax number',registrationId:'Legal registration ID',contactName:'Contact person',phone:'Telephone',iban:'IBAN',bic:'BIC'};
 export const invoiceFields = {number:'Invoice number',issueDate:'Issue date',dueDate:'Due date',deliveryDate:'Supply or service date',buyerReference:'Buyer reference'};
 const today = () => new Date().toISOString().slice(0,10);
 const blankParty = () => ({...Object.fromEntries(Object.keys(partyFields).map(k=>[k,''])),country:'DE',endpointScheme:'EM'});
 export function makePage(size='A4') {const [width,height]=formats[size];return {id:id(),width,height,frames:[]};}
-const base = (type,name,x,y,w,h) => ({id:id(),type,name,x,y,w,h});
-export function makeText(name='Text',text='',x=20,y=20,w=95,h=23,style={}) {return {...base('text',name,x,y,w,h),text,style:{size:11,bold:false,italic:false,align:'left',...style}};}
+export const defaultFontFamily = type => type==='signature'?'ui-monospace, monospace':'Arial, sans-serif';
+const base = (type,name,x,y,w,h) => ({id:id(),type,name,x,y,w,h,style:{fontFamily:defaultFontFamily(type)}});
+export function makeText(name='Text',text='',x=20,y=20,w=95,h=23,style={}) {return {...base('text',name,x,y,w,h),text,style:{fontFamily:defaultFontFamily('text'),size:11,bold:false,italic:false,align:'left',...style}};}
 export function makeTable(name='Table',x=20,y=80,w=170,h=50,labels=['Item','Value'],values=[['','']],roles=[]) {
   const columns=labels.map((label,i)=>({id:id(),label,...(roles[i]?{role:roles[i]}:{})}));
   const rows=values.map(row=>({id:id(),cells:Object.fromEntries(columns.map((c,i)=>[c.id,{value:row[i]??''}]))}));
@@ -20,21 +30,39 @@ export function createProject(demo=false) {
     Object.assign(project.invoice,{issueDate:'2026-12-06',deliveryDate:'2026-12-03',dueDate:'2027-01-05',buyerReference:'STUDIO-2026'});
     Object.assign(project.invoice.seller,{name:'Studio Linden',street:'Lindenstraße 12',city:'Mannheim',postcode:'68163',email:'studio@example.com',endpoint:'studio@example.com',vatId:'DE123456789',contactName:'Studio Linden',phone:'+49 621 000000',iban:'DE89370400440532013000'});
     Object.assign(project.invoice.buyer,{name:'Nordlicht Design',street:'Hafenstraße 4',city:'Hamburg',postcode:'20457',email:'buyer@example.com',endpoint:'buyer@example.com'});
-    page.frames.push(
-      makeText('Studio','STUDIO LINDEN\nDesign & direction',20,18,85,24,{size:11,bold:true}),
-      makeText('Edition','INVOICE  /  001',135,18,55,10,{size:9,align:'right'}),
-      makeText('Invoice title','Invoice',20,51,170,24,{size:39,bold:true}),
-      makeText('Invoice information','{{number}}  ·  Issued {{issueDate}}',20,78,170,12,{size:11}),
-      makeText('Client address','BILL TO\n{{buyer.name}}\n{{buyer.street}}\n{{buyer.postcode}} {{buyer.city}}',20,98,90,30,{size:10}),
-      makeTable('Items',20,138,170,42,['Description','Qty','Unit price','VAT %','Net €'],[['Visual identity and layout',1,620,19,''],['Production files',2,90,19,'']],['description','quantity','unitPrice','taxRate','displayNet']),
-      makeText('Totals','Net  {{net}}\nVAT  {{vat}}\n**Total EUR  {{total}}**',108,191,82,30,{size:14,align:'right'}),
-      makeText('Payment details','**Bank transfer**\n{{seller.name}}\n{{seller.iban}}',20,246,110,24,{size:10}),
-      makeText('Footer','STUDIO LINDEN  /  {{number}}',20,276,170,8,{size:8})
-    );
-    const table=page.frames.find(f=>f.type==='table');
-    table.invoiceItems=true;
-    table.columns.forEach((column,index)=>column.width=[42,11,17,12,18][index]);
   }
+  const rate=makeTable('Rates',20,130,170,9,['Label','Duration','Hourly rate'],[['Stundenansatz','',60]]);
+  rate.showHeader=false;
+  rate.style={fontFamily:'ui-monospace, monospace',size:11};
+  rate.columns.forEach((column,index)=>Object.assign(column,{width:[68,16,16][index],align:index?'right':'left'}));
+  rate.columns[2].format='currency';
+  rate.rows[0].bold=true;
+  rate.rows[0].divider={top:false,bottom:true,width:.5};
+  const items=makeTable('Items',20,139,170,91,['Leistung','Dauer','Netto'],demo?[
+    ['Konzept Saison 2022/23','2h 5m',''],
+    ['Aktualisierung Website','1h 45m',''],
+    ['Aktualisierung Flyer','0h 45m',''],
+    ['Aktualisierung Plakat','0h 20m',''],
+    ['Aktualisierung Pressematerialien','1h 45m',''],
+    ['Korrekturrunde pauschal','',20]
+  ]:[['','','']],['description','duration','displayNet']);
+  Object.assign(items,{invoiceItems:true,billing:'hourly',taxRate:19,showHeader:false,showTotals:true});
+  items.style={...rate.style};
+  items.hourlyRate={value:'',formula:compileFormula('=Rates!C1',[rate,items],items.id)};
+  items.columns.forEach((column,index)=>Object.assign(column,{width:[68,16,16][index],align:index?'right':'left'}));
+  items.columns[2].format='currency';
+  items.rows.forEach(row=>row.divider={top:false,bottom:false,width:.5});
+  if(demo)items.rows.at(-1).billing='flat';
+  page.frames.push(
+      makeText('Studio',demo?'STUDIO LINDEN\nDesign & direction':'{{seller.name}}\n{{seller.street}}\n{{seller.postcode}} {{seller.city}}',20,18,85,24,{size:11,bold:true}),
+      makeText('Edition','RECHNUNG  /  {{number}}',135,18,55,10,{size:9,align:'right'}),
+      makeText('Invoice title','Rechnung',20,51,170,24,{size:39,bold:true}),
+      makeText('Invoice information','{{number}}  ·  Rechnungsdatum {{issueDate}}',20,78,170,12,{size:11}),
+      makeText('Client address','RECHNUNG AN\n{{buyer.name}}\n{{buyer.street}}\n{{buyer.postcode}} {{buyer.city}}',20,98,90,30,{size:10}),
+      rate,items,
+      makeText('Payment details','**Bankverbindung**\n{{seller.name}}\n{{seller.iban}}',20,246,110,24,{size:10}),
+      makeText('Footer','{{seller.name}}  /  {{number}}',20,276,170,8,{size:8})
+    );
   return project;
 }
 export function tableFrames(project) {return project.pages.flatMap(p=>p.frames).filter(f=>f.type==='table');}
@@ -56,11 +84,29 @@ export function readProject(text){
     for(const f of page.frames){
       validId(f.id);
       requireCondition(knownTypes.has(f.type)&&typeof f.name==='string'&&finite(f.x,0,1000)&&finite(f.y,0,1000)&&finite(f.w,1,1000)&&finite(f.h,1,1000)&&f.w<=page.width&&f.h<=page.height&&f.x+f.w<=page.width+0.001&&f.y+f.h<=page.height+0.001,'Invalid frame type or geometry.');
+      if(f.style!==undefined){
+        requireCondition(f.style&&typeof f.style==='object'&&!Array.isArray(f.style),'Invalid frame style.');
+        if(f.style.fontFamily!==undefined)requireCondition(typeof f.style.fontFamily==='string'&&f.style.fontFamily.trim().length>0&&f.style.fontFamily.length<=500,'Invalid font family.');
+      }
       if(f.type==='text')requireCondition(typeof f.text==='string'&&f.style&&finite(f.style.size,6,96)&&['left','center','right'].includes(f.style.align),'Invalid text frame.');
       if(f.type==='table'){
+        if(f.style?.size!==undefined)requireCondition(finite(f.style.size,6,96),'Invalid table font size.');
+        if(f.billing!==undefined)requireCondition(['quantity','hourly'].includes(f.billing),'Invalid billing mode.');
+        for(const key of ['showHeader','showTotals'])if(f[key]!==undefined)requireCondition(typeof f[key]==='boolean','Invalid table display setting.');
+        if(f.taxRate!==undefined)requireCondition(finite(f.taxRate,0,100),'Invalid table VAT rate.');
+        if(f.hourlyRate!==undefined)requireCondition(f.hourlyRate&&['string','number'].includes(typeof f.hourlyRate.value),'Invalid hourly rate.');
         requireCondition(Array.isArray(f.columns)&&f.columns.length>=1&&f.columns.length<=52&&Array.isArray(f.rows)&&f.rows.length>=1&&f.rows.length<=500,'Invalid table size.');
-        for(const c of f.columns){validId(c.id);requireCondition(typeof c.label==='string','Invalid column header.');}
-        for(const r of f.rows){validId(r.id);requireCondition(r.cells&&typeof r.cells==='object','Invalid table row.');for(const c of f.columns){const cell=r.cells[c.id];requireCondition(cell&&['string','number'].includes(typeof cell.value),'Invalid cell.');}}
+        for(const c of f.columns){
+          validId(c.id);requireCondition(typeof c.label==='string','Invalid column header.');
+          if(c.format!==undefined)requireCondition(['plain','currency','duration'].includes(c.format),'Invalid column format.');
+          if(c.align!==undefined)requireCondition(['left','center','right'].includes(c.align),'Invalid column alignment.');
+        }
+        for(const r of f.rows){
+          validId(r.id);requireCondition(r.cells&&typeof r.cells==='object','Invalid table row.');
+          if(r.billing!==undefined)requireCondition(['hourly','flat'].includes(r.billing),'Invalid row billing mode.');
+          if(r.divider!==undefined)requireCondition(r.divider&&typeof r.divider.top==='boolean'&&typeof r.divider.bottom==='boolean'&&finite(r.divider.width,.1,10),'Invalid row divider.');
+          for(const c of f.columns){const cell=r.cells[c.id];requireCondition(cell&&['string','number'].includes(typeof cell.value),'Invalid cell.');}
+        }
       }
     }
   }
