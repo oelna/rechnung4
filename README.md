@@ -34,6 +34,9 @@ origin; use one consistent URL. This server is only for local use.
   signature frame from the tool strip. Drag the selected frame’s blue label to
   move it, or drag its bottom-right corner to resize it. The Properties panel
   accepts precise dimensions in mm. It also controls page formats and layer order.
+  Millimeter steppers change values by 1 mm, or 10 mm while holding Shift.
+  This also works with the input's up/down arrow keys; fractional values can
+  still be entered directly.
 - Set each frame's font in **Properties → Font**. Choose a web-safe preset or
   enter an installed font family, with optional fallbacks such as
   `"Avenir Next", sans-serif`. Fonts must be available on the viewing machine;
@@ -55,6 +58,9 @@ origin; use one consistent URL. This server is only for local use.
   header and press Enter. Select a body cell to set that row's **Divider on top**,
   **Divider on bottom**, and **Line width · pt**. Adjacent row borders share an
   edge; the wider divider wins when both rows set one.
+  **Space after · mm** adds bottom padding to every cell in the selected row,
+  with or without a divider. Blank lines, including trailing empty lines, are
+  preserved in table cells and text frames.
 - To include a table in the actual invoice, select **Use rows as invoice items**,
   then choose its billing method. Hourly tables map Description, Duration and
   Net amount; quantity-based tables map Description, Quantity, Unit price and
@@ -67,7 +73,8 @@ origin; use one consistent URL. This server is only for local use.
   **Projects** also creates, opens and deletes browser-saved invoices. Export
   native JSON backups regularly: clearing browser storage removes local projects. A duplicate
   import is opened as a new project rather than replacing the saved one.
-- **Print / PDF** hides editor chrome. Set browser print scale to 100%, disable
+- **Print / PDF** hides editor chrome. The suggested PDF filename uses the
+  invoice number and recipient name. Set browser print scale to 100%, disable
   headers and footers, and choose the matching paper size if required. The
   stylesheet requests per-page sizes. Browser/printer support for mixed media
   and borderless physical printing varies. Frames have fixed heights; a table

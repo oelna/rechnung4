@@ -24,7 +24,30 @@ const group=(title,...children)=>el('section',{class:'property-group'},el('h3',{
 const row=(...children)=>el('div',{class:'btn-row'},...children);
 const cols=(...children)=>el('div',{class:'cols'},...children);
 const ctrl=(label,input)=>el('label',{class:'field'},label,input);
-const input=(label,value,update,opts={})=>ctrl(label,el('input',{...opts,value,onchange:e=>update(e.target.value)}));
+const input=(label,value,update,opts={})=>{
+  if(opts.type!=='number'||!label.endsWith('· mm'))return ctrl(label,el('input',{...opts,value,onchange:e=>update(e.target.value)}));
+  const fieldId='mm-'+label.toLowerCase().replace(/[^a-z]+/g,'-');
+  let committing=false;
+  const commit=value=>{
+    if(committing)return;
+    committing=true;
+    try{field.value=value;update(value);document.getElementById(fieldId)?.focus({preventScroll:true});}
+    finally{committing=false;}
+  };
+  const field=el('input',{...opts,id:fieldId,class:'mm-input',step:1,value,onchange:e=>commit(e.target.value)});
+  const step=(direction,shift)=>{
+    const current=Number(field.value);
+    if(!Number.isFinite(current))return;
+    const next=clamp(Number((current+direction*(shift?10:1)).toFixed(6)),opts.min??-Infinity,opts.max??Infinity);
+    commit(String(next));
+  };
+  field.addEventListener('keydown',e=>{
+    if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?1:-1,e.shiftKey);}
+  });
+  return el('div',{class:'field'},el('label',{for:fieldId},label),el('div',{class:'mm-control'},field,
+    btn('▴',e=>step(1,e.shiftKey),{onpointerdown:e=>e.preventDefault(),'aria-label':'Increase '+label,title:'Increase by 1 mm; hold Shift for 10 mm'}),
+    btn('▾',e=>step(-1,e.shiftKey),{onpointerdown:e=>e.preventDefault(),'aria-label':'Decrease '+label,title:'Decrease by 1 mm; hold Shift for 10 mm'})));
+};
 const dropdown=(label,choices,value,update)=>{
   const select=el('select',{'aria-label':label,onchange:e=>update(e.target.value)},...choices.map(([v,t])=>el('option',{value:v},t)));select.value=value;return ctrl(label,select);
 };
@@ -54,6 +77,12 @@ const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumF
 const serial=()=>invoiceFromProject(project);
 const getTotals=()=>invoiceTotals(serial());
 const safeName=()=> (project.invoice.number||project.name||'invoice').replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,100);
+const pdfName=()=>[project.invoice.number.trim()||project.name.trim()||'invoice',project.invoice.buyer.name.trim()].filter(Boolean).join(' - ').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/g,'').slice(0,180)||'invoice';
+let titleBeforePrint=null;
+function preparePrintTitle(){if(titleBeforePrint===null)titleBeforePrint=document.title;document.title=pdfName();}
+function restorePrintTitle(){if(titleBeforePrint!==null){document.title=titleBeforePrint;titleBeforePrint=null;}}
+window.addEventListener('beforeprint',preparePrintTitle);
+window.addEventListener('afterprint',restorePrintTitle);
 function persist(msg='Saved in this browser'){
   try {
     if(storageError){status('Existing browser storage could not be read. Export this project to save changes.',true);return;}
@@ -111,6 +140,7 @@ function renderText(frame){
     else if(part.startsWith('*')&&part.endsWith('*')&&part.length>2)node.append(el('em',{},resolveTemplate(part.slice(1,-1))));
     else node.append(resolveTemplate(part));
   }
+  node.classList.toggle('trailing-newline',/[\r\n]$/.test(node.textContent));
   return node;
 }
 function cellText(table,r,c,tables){
@@ -148,12 +178,14 @@ function renderTable(frame,p,tables){
     const active=selected===frame&&cellSelection?.row===r.id&&cellSelection?.col===c.id;
     const value=cellText(frame,r,c,tables);
     const td=el('td',{'data-selected':active,title:value,onclick:e=>{e.stopPropagation();if(!active)select(p,frame,{row:r.id,col:c.id},true);},tabindex:0},value||'\u00a0');
+    td.classList.toggle('trailing-newline',/[\r\n]$/.test(value));
     td.setAttribute('aria-label',c.label+' row '+(frame.rows.indexOf(r)+1));
     td.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p,frame,{row:r.id,col:c.id},true);$('#cell-entry')?.focus();}});
     td.addEventListener('dblclick',e=>{e.stopPropagation();$('#cell-entry')?.focus();$('#cell-entry')?.select();});
     const divider=rowDivider(r),line=divider.width+'pt solid '+(r.divider?'#242933':'#d5d9de');
     td.style.borderTop=divider.top?line:'none';
     td.style.borderBottom=divider.bottom?line:'none';
+    td.style.paddingBottom=(1.35+(r.spaceAfter??0))+'mm';
     td.style.textAlign=c.align||'left';
     if(r.bold)td.style.fontWeight='700';
     return td;
@@ -304,7 +336,8 @@ function tableControls(frame){
     check('Bold row',Boolean(r.bold),value=>{r.bold=value;change();}),
     check('Divider on top',rowDivider(r).top,value=>setDivider('top',value)),
     check('Divider on bottom',rowDivider(r).bottom,value=>setDivider('bottom',value)),
-    input('Line width · pt',rowDivider(r).width,value=>{if(value!==''&&Number.isFinite(Number(value)))setDivider('width',clamp(Number(value),.1,10));},{type:'number',min:.1,max:10,step:.05})):null;
+    input('Line width · pt',rowDivider(r).width,value=>{if(value!==''&&Number.isFinite(Number(value)))setDivider('width',clamp(Number(value),.1,10));},{type:'number',min:.1,max:10,step:.05}),
+    input('Space after · mm',r.spaceAfter??0,value=>{if(value!==''&&Number.isFinite(Number(value))){r.spaceAfter=clamp(Number(value),0,100);change('Row spacing saved');}},{type:'number',min:0,max:100,step:.1,title:'Extra bottom padding for every cell in this row.'})):null;
   const hourly=frame.invoiceItems&&frame.billing==='hourly';
   const billing=frame.invoiceItems?group('Billing',
     dropdown('Billing method',[['quantity','Quantity × unit price'],['hourly','Duration × hourly rate']],frame.billing||'quantity',value=>{
@@ -490,7 +523,8 @@ $('#print').addEventListener('click',async()=>{
     return content&&content.scrollHeight>content.clientHeight+1;
   });
   if(clipped.length&&!confirm('Some frames may clip content: '+clipped.map(f=>f.name).join(', ')+'. Print anyway?'))return;
-  window.print();
+  preparePrintTitle();
+  try{window.print();}catch(error){restorePrintTitle();throw error;}
 });
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));
 document.querySelectorAll('.menu button').forEach(x=>x.addEventListener('click',()=>x.closest('details').open=false));

@@ -91,6 +91,10 @@ h2{font-size:13px;margin:0;font-weight:650}
 .field-shortcode{font:10px/1.4 ui-monospace,monospace;color:var(--accent);background:var(--well);border-radius:3px;padding:1px 4px;user-select:all}
 .field input,.field select,.field textarea{font-size:12px;width:100%}
 .field textarea{resize:vertical;min-height:93px}
+.mm-control{display:grid;grid-template-columns:minmax(0,1fr) 22px;gap:0 3px}
+.mm-control input{grid-row:span 2;appearance:textfield;-moz-appearance:textfield}
+.mm-control input::-webkit-inner-spin-button,.mm-control input::-webkit-outer-spin-button{appearance:none;margin:0}
+.mm-control button{padding:0;font-size:10px;line-height:1;border-radius:3px}
 .field-inline{display:flex;align-items:center;gap:4px;margin:7px 0;color:#c4cbd7;font-size:11px}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:0 7px}
 .btn-row{display:flex;gap:5px;flex-wrap:wrap;margin:7px 0}
@@ -130,3 +134,5 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 @media print{.slot{width:var(--sheet-w)!important;height:var(--sheet-h)!important;break-inside:avoid}.frame.selected{z-index:1}.sheet [data-print-hide=true]{display:none!important}}
 
 .frame td{white-space:pre-wrap}
+/* Give the final empty line a line box without altering saved or copied text. */
+.frame .trailing-newline::after{content:"\200b"}

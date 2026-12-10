@@ -105,6 +105,7 @@ export function readProject(text){
         for(const r of f.rows){
           validId(r.id);requireCondition(r.cells&&typeof r.cells==='object','Invalid table row.');
           if(r.billing!==undefined)requireCondition(['hourly','flat'].includes(r.billing),'Invalid row billing mode.');
+          if(r.spaceAfter!==undefined)requireCondition(finite(r.spaceAfter,0,100),'Invalid row spacing.');
           if(r.divider!==undefined)requireCondition(r.divider&&typeof r.divider.top==='boolean'&&typeof r.divider.bottom==='boolean'&&finite(r.divider.width,.1,10),'Invalid row divider.');
           for(const c of f.columns){const cell=r.cells[c.id];requireCondition(cell&&['string','number'].includes(typeof cell.value),'Invalid cell.');}
         }
