@@ -42,11 +42,15 @@ origin; use one consistent URL. This server is only for local use.
   or type `**bold**` and `*italic*`. Bind invoice fields with
   `{{number}}`, `{{seller.iban}}`, `{{buyer.name}}`, `{{net}}`,
   `{{vat}}` or `{{total}}`.
-- Click a table cell and enter a value or a formula in Properties. Examples:
-  `=SUM(B1:B3)`, `=B1*C1`, `=B1*(1-10%)`,
+- Click a table cell and enter a value or a formula in Properties.
+  Cell text also supports `{{number}}`, `{{buyer.name}}` and the other invoice
+  shortcodes. Press **Shift+Enter** for a line break and **Enter** to save.
+  Formula examples: `=SUM(B1:B3)`, `=B1*C1`, `=B1*(1-10%)`,
   `=Items!E1`, and `='Bank Details'!B2`. References track row and column IDs,
   not coordinates. Insertion moves their displayed addresses without changing
   the targets. Deleting a target yields `#REF!`. See [formulas](docs/formulas.md).
+- Each frame's **Font** settings include **Size · pt** and **Line height**;
+  line height accepts decimal multipliers such as `1.4` or `1.35`.
 - Click a table header to edit **Column heading** in Properties, or focus the
   header and press Enter. Select a body cell to set that row's **Divider on top**,
   **Divider on bottom**, and **Line width · pt**. Adjacent row borders share an

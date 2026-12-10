@@ -128,3 +128,5 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 .slot{width:calc(var(--sheet-w)*var(--zoom));height:calc(var(--sheet-h)*var(--zoom))}
 .sheet{width:var(--sheet-w);height:var(--sheet-h);transform:scale(var(--zoom))}
 @media print{.slot{width:var(--sheet-w)!important;height:var(--sheet-h)!important;break-inside:avoid}.frame.selected{z-index:1}.sheet [data-print-hide=true]{display:none!important}}
+
+.frame td{white-space:pre-wrap}

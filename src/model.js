@@ -86,6 +86,7 @@ export function readProject(text){
       requireCondition(knownTypes.has(f.type)&&typeof f.name==='string'&&finite(f.x,0,1000)&&finite(f.y,0,1000)&&finite(f.w,1,1000)&&finite(f.h,1,1000)&&f.w<=page.width&&f.h<=page.height&&f.x+f.w<=page.width+0.001&&f.y+f.h<=page.height+0.001,'Invalid frame type or geometry.');
       if(f.style!==undefined){
         requireCondition(f.style&&typeof f.style==='object'&&!Array.isArray(f.style),'Invalid frame style.');
+        if(f.style.lineHeight!==undefined)requireCondition(finite(f.style.lineHeight,.5,5),'Invalid frame line height.');
         if(f.style.fontFamily!==undefined)requireCondition(typeof f.style.fontFamily==='string'&&f.style.fontFamily.trim().length>0&&f.style.fontFamily.length<=500,'Invalid font family.');
       }
       if(f.type==='text')requireCondition(typeof f.text==='string'&&f.style&&finite(f.style.size,6,96)&&['left','center','right'].includes(f.style.align),'Invalid text frame.');

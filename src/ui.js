@@ -115,7 +115,8 @@ function renderText(frame){
 }
 function cellText(table,r,c,tables){
   try{
-    const value=evaluateCell(tables,table.id,r.id,c.id);
+    const raw=evaluateCell(tables,table.id,r.id,c.id);
+    const value=typeof raw==='string'?resolveTemplate(raw):raw;
     if(value==='')return '';
     if(c.format==='currency'){
       const number=invoiceNumber(value);if(!Number.isFinite(number))throw Error('Not a currency amount.');
@@ -172,6 +173,7 @@ function renderTable(frame,p,tables){
   });
   const table=el('table',{'aria-label':frame.name},widths,frame.showHeader===false?null:el('thead',{},el('tr',{},...headers)),body,renderTableTotals(frame,tables));
   if(frame.style?.size)table.style.fontSize=frame.style.size+'pt';
+  if(frame.style?.lineHeight)table.style.lineHeight=frame.style.lineHeight;
   return el('div',{class:'frame-content'},table);
 }
 function bindingValue(raw,tableList){
@@ -226,6 +228,8 @@ function drawCanvas(){
       const frame=el('div',{class:'frame'+(isSelected?' selected':''),'data-frame':f.id,onclick:e=>{e.stopPropagation();if(!isSelected)select(p,f,null,true);}});
       const content=renderers[f.type](f,p,tables);
       content.style.fontFamily=f.style?.fontFamily||defaultFontFamily(f.type);
+      if(f.style?.size)content.style.fontSize=f.style.size+'pt';
+      if(f.style?.lineHeight)content.style.lineHeight=f.style.lineHeight;
       position(frame,f);frame.append(content);
       if(isSelected){
         const move=btn(f.name,()=>{}, {class:'move',title:'Drag to move '+f.name});
@@ -258,6 +262,8 @@ function fontControls(frame){
       if(value)update(value);else{$('#font-family')?.focus();$('#font-family')?.select();}
     }),
     input('Font family',family,update,{id:'font-family',maxlength:500,placeholder:'"Avenir Next", sans-serif',spellcheck:'false'}),
+    input('Size · pt',frame.style?.size??(frame.type==='table'?9.5:frame.type==='signature'?9:11),value=>{frame.style={...frame.style,size:clamp(Number(value)||11,6,96)};change();},{type:'number',min:6,max:96,step:.5}),
+    input('Line height',frame.style?.lineHeight??(frame.type==='text'?1.19:frame.type==='table'?1.25:1.3),value=>{if(value!==''&&Number.isFinite(Number(value))){frame.style={...frame.style,lineHeight:clamp(Number(value),.5,5)};change();}},{type:'number',min:.5,max:5,step:'any'}),
     el('p',{},'Enter an installed font name or a comma-separated fallback list. Unavailable fonts use a fallback.'));
 }
 function tableControls(frame){
@@ -279,10 +285,13 @@ function tableControls(frame){
   const entry=r&&c?r.cells[c.id]:null;
   const shown=entry?.formula?formatFormula(entry.formula,tableFrames(project),frame.id):entry?.value??'';
   const calculated=frame.invoiceItems&&frame.billing==='hourly'&&r?.billing!=='flat'&&c?.role==='displayNet';
-  const field=r&&c?input('Cell '+label(colIdx)+(rowIdx+1),calculated?cellText(frame,r,c,tableFrames(project)):shown,v=>setCell(frame,r,c,v),{
-    id:'cell-entry',placeholder:c.role==='duration'?'2h 45m or 2:45h':'Value or =SUM(B1:B3)',...(calculated?{readonly:true,title:'Calculated from duration × hourly rate. Choose Flat fee to enter a fixed amount.'}:{})
-  }):el('p',{},'Select a header to edit its heading, or a cell to edit its value and row dividers.');
-  field.querySelector?.('input')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}});
+  const field=r&&c?ctrl('Cell '+label(colIdx)+(rowIdx+1),el('textarea',{
+    id:'cell-entry',rows:3,value:calculated?cellText(frame,r,c,tableFrames(project)):shown,
+    placeholder:c.role==='duration'?'2h 45m or 2:45h':'Text, {{shortcode}}, or formula. Shift+Enter for a new line.',
+    onchange:e=>setCell(frame,r,c,e.target.value),
+    onkeydown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.blur();}},
+    ...(calculated?{readonly:true,title:'Calculated from duration × hourly rate. Choose Flat fee to enter a fixed amount.'}:{})
+  })):el('p',{},'Select a header to edit its heading, or a cell to edit its value and row dividers.');
   const header=c?input('Column heading',c.label,v=>{c.label=v;change('Column heading saved');},{id:'column-heading'}):null;
   header?.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}});
   const itemMapping=c&&frame.invoiceItems?dropdown('Invoice field',[['','Not mapped'],['description','Description'],['duration','Duration'],['quantity','Quantity'],['unitPrice','Unit price'],['taxRate','VAT %'],['unitCode','Unit code'],['displayNet','Net amount']],c.role||'',v=>{
@@ -316,7 +325,6 @@ function tableControls(frame){
     hourly?check('Show totals',Boolean(frame.showTotals),value=>{frame.showTotals=value;change();}):null,
     hourly?el('p',{},'Enter 2h 45m or 2:45h in Duration. Net amounts use the shared hourly rate. For a flat fee, enter the amount in Net.'):null):null;
   return el('div',{},group('Table',field,header,columnWidth,
-    input('Table size · pt',frame.style?.size??9.5,value=>{frame.style={...frame.style,size:clamp(Number(value)||9.5,6,96)};change();},{type:'number',min:6,max:96,step:.5}),
     c?cols(dropdown('Column alignment',[['left','Left'],['center','Center'],['right','Right']],c.align||'left',value=>{c.align=value;change();}),dropdown('Column format',[['plain','Plain'],['currency','EUR'],['duration','Duration']],c.format||'plain',value=>{c.format=value;change();})):null,
     check('Show column headings',frame.showHeader!==false,value=>{frame.showHeader=value;change();}),
     check('Use rows as invoice items',Boolean(frame.invoiceItems),v=>{frame.invoiceItems=v;change();}),itemMapping,
@@ -353,7 +361,7 @@ function drawProperties(){
       editor.setRangeText(marker+editor.value.slice(a,b)+marker,a,b,'select');f.text=editor.value;persist();drawCanvas();editor.focus();
     };
     target.append(group('Text',ctrl('Content',editor),row(btn('B',()=>wrap('**'),{title:'Bold selected text','aria-label':'Bold selected text'}),btn('I',()=>wrap('*'),{title:'Italicize selected text','aria-label':'Italicize selected text'})),
-      cols(input('Size · pt',f.style.size,n=>{f.style.size=clamp(Number(n)||11,6,96);change();},{type:'number',min:6,max:96}),dropdown('Alignment',[['left','Left'],['center','Center'],['right','Right']],f.style.align,v=>{f.style.align=v;change();})),
+      dropdown('Alignment',[['left','Left'],['center','Center'],['right','Right']],f.style.align,v=>{f.style.align=v;change();}),
       check('Bold frame',Boolean(f.style.bold),v=>{f.style.bold=v;change();}),check('Italic frame',Boolean(f.style.italic),v=>{f.style.italic=v;change();}),el('p',{},'Text can bind to {{number}}, {{buyer.name}}, {{seller.iban}} or {{total}}.')));
   }
   if(f.type==='table')target.append(tableControls(f));
