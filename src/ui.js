@@ -71,6 +71,12 @@ if(!projects.length)projects=[sample()];
 let activeId;try{activeId=localStorage.getItem('invoice-studio:active');}catch{}
 let project=projects.find(p=>p.id===activeId)||projects[0];
 let page=project.pages[0], selected=null, cellSelection=null, zoom=.7, signatureStatus='', keys=null;
+const zoomStorageKey='invoice-studio:zoom';
+try{
+  const saved=Number(localStorage.getItem(zoomStorageKey));
+  const option=[...$('#zoom').options].find(option=>Number(option.value)===saved);
+  if(option){zoom=saved;$('#zoom').value=option.value;}
+}catch{}
 let payment=null, signing=null, xml=null;
 const money=x=>Number(x).toLocaleString('en-IE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
 const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false})+' €';
@@ -496,7 +502,11 @@ $('#project-name').addEventListener('change',e=>{project.name=e.target.value.tri
 $('#select').addEventListener('click',()=>select(page,null,null,true));
 for(const [id,type] of Object.entries({'add-text':'text','add-table':'table','add-qr':'girocode','add-signature':'signature'}))$('#'+id).addEventListener('click',()=>newFrame(type));
 $('#add-page').addEventListener('click',()=>{if(project.pages.length>=100)return status('Project already has 100 pages.',true);const p=makePage();project.pages.push(p);persist('Added A4 page');select(p);});
-$('#zoom').addEventListener('change',e=>{zoom=Number(e.target.value);drawCanvas();});
+$('#zoom').addEventListener('change',e=>{
+  zoom=Number(e.target.value);
+  try{localStorage.setItem(zoomStorageKey,String(zoom));}catch{}
+  drawCanvas();
+});
 $('#grid').addEventListener('change',()=>drawCanvas());
 $('#library-open').addEventListener('click',()=>{drawLibrary();$('#library').showModal();});
 $('#invoice-open').addEventListener('click',openInvoice);
