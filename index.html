@@ -18,6 +18,7 @@
     <symbol id="i-sign" viewBox="0 0 24 24"><path d="M4 16c5-14 8-11 5-2l-1 4c1 0 2-1 4-4 1 5 4-1 4 2h4M4 21h16"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
+    <symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </defs></svg>
   <header class="topbar">
     <nav aria-label="Project actions">
@@ -37,6 +38,7 @@
       <span id="format-caption">A4 · Portrait</span>
       <div><label><input id="grid" type="checkbox" checked> Grid</label><label><input id="snap" type="checkbox" checked> Snap</label></div>
     </div>
+    <button id="preview" type="button" aria-pressed="false" title="Preview PDF"><svg aria-hidden="true"><use href="#i-preview"/></svg>Preview</button>
     <button id="print" class="primary" type="button"><svg aria-hidden="true"><use href="#i-print"/></svg>Print / PDF</button>
   </header>
   <main class="workbench" aria-label="Layout editor">

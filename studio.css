@@ -24,6 +24,10 @@ small,.doc-label,.caps{font-size:9px;font-weight:650;letter-spacing:.13em;color:
 .menu > div button{display:block;width:100%;text-align:left}
 .topbar .primary{white-space:nowrap}
 .topbar .primary svg{margin-right:5px}
+#preview{white-space:nowrap}
+#preview svg{margin-right:5px}
+#preview[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#152842}
+#preview[aria-pressed=true]:hover{background:#d1e7ff}
 .workbench{min-height:0;display:grid;grid-template-columns:48px 184px minmax(290px,1fr) 264px}
 .tools,.left-panel,.inspector{background:var(--panel);min-height:0}
 .tools{padding:10px 6px;border-right:1px solid var(--edge);display:flex;align-items:center;flex-direction:column;gap:5px}
@@ -115,7 +119,17 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 @media(max-width:1200px){.doc-label{display:none}}
 @media(max-width:980px){.workbench{grid-template-columns:43px 139px minmax(230px,1fr) 228px}.topbar{gap:8px;padding-right:10px}.docbar,.controlbar{gap:8px;padding-left:8px}}
 @media(max-width:800px){#format-caption{display:none}.topbar nav button,.menu summary{padding-inline:.5rem}}
-@media(max-width:660px){body{min-width:620px}.workbench{grid-template-columns:40px 111px minmax(240px,1fr) 214px}.topbar{gap:10px}}
+@media(max-width:660px){body{min-width:620px}.workbench{grid-template-columns:40px 111px minmax(240px,1fr) 214px}.topbar{gap:6px;padding-inline:8px}.docbar{min-width:70px}#preview svg{display:none}}
+@media screen{
+  body.preview{grid-template-rows:58px minmax(0,1fr)}
+  .preview .workbench{grid-template-columns:minmax(0,1fr)}
+  .preview .tools,.preview .left-panel,.preview .inspector,.preview .statusbar,
+  .preview .sheet-title,.preview .move,.preview .grip,.preview .sheet [data-print-hide=true]{display:none!important}
+  .preview .grid .sheet::before,.preview .grid .sheet::after{display:none}
+  .preview .frame,.preview .frame.selected{outline:0;z-index:1}
+  .preview .frame td[data-selected=true]{outline:0;background:none}
+  .preview .frame th[data-selected=true]{outline:0;background:#f1f3f6}
+}
 @media print{
   :root{color-scheme:light;background:#fff;color:#111}
   body{display:block;height:auto;min-height:0;margin:0}

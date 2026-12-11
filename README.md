@@ -73,6 +73,10 @@ origin; use one consistent URL. This server is only for local use.
   **Projects** also creates, opens and deletes browser-saved invoices. Export
   native JSON backups regularly: clearing browser storage removes local projects. A duplicate
   import is opened as a new project rather than replacing the saved one.
+- **Preview** in the top bar toggles a clean document view, hiding panels,
+  frame outlines, selection handles, grid and margin guides. The highlighted
+  button exits preview and restores the editor with its previous selection
+  and grid setting. The top bar stays available for printing.
 - **Print / PDF** hides editor chrome. The suggested PDF filename uses the
   invoice number and recipient name. Set browser print scale to 100%, disable
   headers and footers, and choose the matching paper size if required. The

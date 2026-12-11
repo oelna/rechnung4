@@ -71,6 +71,14 @@ if(!projects.length)projects=[sample()];
 let activeId;try{activeId=localStorage.getItem('invoice-studio:active');}catch{}
 let project=projects.find(p=>p.id===activeId)||projects[0];
 let page=project.pages[0], selected=null, cellSelection=null, zoom=.7, signatureStatus='', keys=null;
+let preview=false;
+function setPreview(enabled){
+  preview=enabled;
+  document.body.classList.toggle('preview',preview);
+  $('#preview').setAttribute('aria-pressed',String(preview));
+  $('#preview').title=preview?'Exit PDF preview':'Preview PDF';
+  document.querySelectorAll('.sheet').forEach(sheet=>sheet.inert=preview);
+}
 const zoomStorageKey='invoice-studio:zoom';
 try{
   const saved=Number(localStorage.getItem(zoomStorageKey));
@@ -261,6 +269,7 @@ function drawCanvas(){
     const slot=el('div',{class:'slot',id:'slot-'+p.id});
     slot.style.setProperty('--sheet-w',p.width+'mm');slot.style.setProperty('--sheet-h',p.height+'mm');slot.style.setProperty('--zoom',zoom);slot.style.page='sheet'+i;
     const sheet=el('section',{class:'sheet','aria-label':'Canvas page '+(i+1),onclick:()=>select(p,null,null,true)});
+    sheet.inert=preview;
     for(const f of p.frames){
       const isSelected=f===selected;
       const frame=el('div',{class:'frame'+(isSelected?' selected':''),'data-frame':f.id,onclick:e=>{e.stopPropagation();if(!isSelected)select(p,f,null,true);}});
@@ -526,6 +535,7 @@ $('#import-file').addEventListener('change',async e=>{
 $('#export-json').addEventListener('click',()=>{download(safeName()+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
 $('#export-xml').addEventListener('click',exportXml);
 $('#keys-open').addEventListener('click',openKeys);
+$('#preview').addEventListener('click',()=>setPreview(!preview));
 $('#print').addEventListener('click',async()=>{
   if(project.signature)await checkSignature();
   const clipped=project.pages.flatMap(p=>p.frames).filter(f=>{
@@ -539,7 +549,7 @@ $('#print').addEventListener('click',async()=>{
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));
 document.querySelectorAll('.menu button').forEach(x=>x.addEventListener('click',()=>x.closest('details').open=false));
 document.addEventListener('keydown',e=>{
-  if(!selected||e.target.closest?.('input,textarea,select,button,dialog')||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+  if(preview||!selected||e.target.closest?.('input,textarea,select,button,dialog')||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();const step=e.shiftKey?10:1;
   selected.x+=e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0;
   selected.y+=e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0;
