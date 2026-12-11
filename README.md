@@ -37,6 +37,10 @@ origin; use one consistent URL. This server is only for local use.
   Millimeter steppers change values by 1 mm, or 10 mm while holding Shift.
   This also works with the input's up/down arrow keys; fractional values can
   still be entered directly.
+  Frame coordinates are arranged as X/Y on the left and width/height on the
+  right. Tab and Shift+Tab follow X → Y → width → height, skipping steppers.
+  Drag a layer above or below another in **Layers** to change its stacking
+  order. The top layer is in front; the bottom layer is behind.
 - Set each frame's font in **Properties → Font**. Choose a web-safe preset or
   enter an installed font family, with optional fallbacks such as
   `"Avenir Next", sans-serif`. Fonts must be available on the viewing machine;
