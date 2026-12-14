@@ -2,6 +2,22 @@
 
 A formula starts with `=`. Examples: `=B2*C2`, `=SUM(D2:D5)`, `=SUM(Items!D2:D5)*(1-10%)`, `='Shipping rates'!B3`. Use a dot for decimals typed into formulas and commas between SUM arguments. Plain cell values can be numbers or numeric text; simple comma decimals also work in referenced cells. Cross-table names are case-insensitive and must be unique when referenced. For names with spaces or apostrophes, wrap the name in single quotes and double apostrophes inside the name.
 
+## Supported functions
+
+- **`SUM`** adds numbers, cells, and ranges. It ignores text labels and counts
+  durations in decimal hours. Examples include `=SUM(B1:B6)` and `=SUM(Items!C1:C6, D1, 25)`.
+
+`SUM` is currently the only named function. Both `SUM` and `sum` work.
+
+## Cell references and calculations
+
+Select a formula cell to highlight its inputs. The colored labels below the cell
+field in Properties match the highlights on the page. Each distinct reference
+gets a color in order of appearance, starting with blue, green, then orange.
+The palette repeats after eight colors. A range uses one color, and the first
+reference wins where ranges overlap. The highlights refresh as you edit and
+when you leave the field. They stay out of PDF preview and print.
+
 Referenced durations such as `2h 45m`, `2:45h`, `2:45`, `2h` and `45m` become
 decimal hours in arithmetic and SUM. For example, with `2h 45m` in B1 and 60
 in Rates!C1, `=B1*Rates!C1` returns 165. A direct reference preserves the entered

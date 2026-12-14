@@ -100,6 +100,8 @@ h2{font-size:13px;margin:0;font-weight:650}
 .field-shortcode{font:10px/1.4 ui-monospace,monospace;color:var(--accent);background:var(--well);border-radius:3px;padding:1px 4px;user-select:all}
 .field input,.field select,.field textarea{font-size:12px;width:100%}
 .field textarea{resize:vertical;min-height:93px}
+#cell-references:not(:empty){display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
+#cell-references span{font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;padding:1px 5px;border-radius:4px;border-left:3px solid var(--reference-color);background:color-mix(in srgb,var(--reference-color) 20%,var(--well));color:#fff}
 .mm-control{display:grid;grid-template-columns:minmax(0,1fr) 22px;gap:0 3px}
 .mm-control input{grid-row:span 2;appearance:textfield;-moz-appearance:textfield}
 .mm-control input::-webkit-inner-spin-button,.mm-control input::-webkit-outer-spin-button{appearance:none;margin:0}
@@ -126,6 +128,7 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 @media(max-width:800px){#format-caption{display:none}.topbar nav button,.menu summary{padding-inline:.5rem}}
 @media(max-width:660px){body{min-width:620px}.workbench{grid-template-columns:40px 111px minmax(240px,1fr) 214px}.topbar{gap:6px;padding-inline:8px}.docbar{min-width:70px}#preview svg{display:none}}
 @media screen{
+  body:not(.preview) .frame td.referenced{outline:2px solid var(--reference-color);outline-offset:-2px;background:color-mix(in srgb,var(--reference-color) 15%,white)}
   body.preview{grid-template-rows:58px minmax(0,1fr)}
   .preview .workbench{grid-template-columns:minmax(0,1fr)}
   .preview .tools,.preview .left-panel,.preview .inspector,.preview .statusbar,

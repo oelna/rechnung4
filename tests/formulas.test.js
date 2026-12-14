@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileFormula, formatFormula, evaluateCell} from '../src/formulas.js';
+import {compileFormula, formatFormula, evaluateCell, cellReferences} from '../src/formulas.js';
 
 const makeTable = (id, name, grid) => ({
   id, type: 'table', name, columns: grid[0].map((_, i) => ({id: id + 'c' + i})),
@@ -18,6 +18,18 @@ const putFormula = (tables, table, x, y, input) => {
   table.rows[y].cells[table.columns[x].id] = cell;
   return cell.formula;
 };
+
+test('highlights follow distinct references in written order across edits and ranges', () => {
+  const {items, totals, tables} = setup();
+  putFormula(tables, totals, 1, 0, "=-A2% + SUM('John''s Items'!B2:A1, A1, A2) * A1");
+  const refs = () => cellReferences(tables, totals, totals.rows[0], totals.columns[1]);
+  assert.deepEqual(refs().map(r => r.label), ['A2', "'John''s Items'!B2:A1", 'A1']);
+  items.name = 'Fees';
+  items.rows.splice(1, 0, {id:'new', cells:{}});
+  assert.deepEqual(refs()[1], {table:items, label:'Fees!B3:A1', left:0, right:1, top:0, bottom:2});
+  items.rows.shift();
+  assert.deepEqual(refs().map(r => r.label), ['A2', 'A1']);
+});
 
 test('sums ranges, cross-frame references, unary arithmetic and discounts', () => {
   const {items, totals, tables} = setup();

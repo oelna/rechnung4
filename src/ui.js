@@ -1,7 +1,7 @@
 import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
 import {loadProjects,saveProjects,importProject,download} from './storage.js';
 import {bindFrameDrag,position,constrain,setupPrint,clamp} from './layout.js';
-import {compileFormula,formatFormula,evaluateCell} from './formulas.js';
+import {compileFormula,formatFormula,evaluateCell,cellReferences} from './formulas.js';
 import {invoiceFromProject,invoiceTotals,invoiceNumber,tableInvoiceLines} from './invoice.js';
 import {durationMinutes,formatDuration} from './duration.js';
 
@@ -131,7 +131,7 @@ function draw(){
   $('#metrics').textContent=project.pages.length+' '+(project.pages.length===1?'page':'pages')+'  ·  EUR';
   const fit=Object.entries(formats).find(([,v])=>v[0]===page.width&&v[1]===page.height)?.[0]||'Custom';
   $('#format-caption').textContent=fit+'  ·  '+page.width+' × '+page.height+' mm';
-  drawStructure();drawCanvas();drawProperties();
+  drawStructure();drawProperties();drawCanvas();
 }
 let layerDrag=null;
 function clearLayerDrag(){
@@ -227,6 +227,34 @@ function renderTableTotals(frame,tables){
       summary('Gesamt','',totals.total,'grand-total'));
   }catch(e){return el('tfoot',{},el('tr',{},el('td',{colspan:frame.columns.length,class:'error'},e.message)));}
 }
+const referenceColors=['#1677e5','#199350','#dc7312','#9252d5','#db3956','#008e9c','#be429c','#827c08'];
+function showReferences(frame=selected,cell=cellSelection,entry){
+  const boards=$('#artboards');
+  for(const td of boards.querySelectorAll('td.referenced')){
+    td.classList.remove('referenced');
+    td.style.removeProperty('--reference-color');
+  }
+  const r=frame?.rows?.find(row=>row.id===cell?.row),c=frame?.columns?.find(col=>col.id===cell?.col);
+  const references=r&&c?cellReferences(tableFrames(project),frame,r,c,entry):[];
+  const key=$('#cell-references');
+  // Keyboard focus can move over the canvas without selecting a new cell in Properties.
+  const selectedCell=frame===selected&&cell?.row===cellSelection?.row&&cell?.col===cellSelection?.col;
+  if(key&&selectedCell)key.replaceChildren();
+  references.forEach(({table,left,right,top,bottom,label},index)=>{
+    const color=referenceColors[index%referenceColors.length];
+    if(key&&selectedCell)key.append(el('span',{style:'--reference-color:'+color},label));
+    const body=$('.frame[data-frame="'+CSS.escape(table.id)+'"] tbody',boards);
+    if(!body)return;
+    for(let y=top;y<=bottom;y++){
+      for(let x=left;x<=right;x++){
+        const td=body.rows[y].cells[x];
+        if(td.classList.contains('referenced'))continue; // First reference wins on overlap.
+        td.classList.add('referenced');
+        td.style.setProperty('--reference-color',color);
+      }
+    }
+  });
+}
 function renderTable(frame,p,tables){
   const body=el('tbody',{},...frame.rows.map(r=>el('tr',{},...frame.columns.map(c=>{
     const active=selected===frame&&cellSelection?.row===r.id&&cellSelection?.col===c.id;
@@ -234,6 +262,8 @@ function renderTable(frame,p,tables){
     const td=el('td',{'data-selected':active,title:value,onclick:e=>{e.stopPropagation();if(!active)select(p,frame,{row:r.id,col:c.id},true);},tabindex:0},value||'\u00a0');
     td.classList.toggle('trailing-newline',/[\r\n]$/.test(value));
     td.setAttribute('aria-label',c.label+' row '+(frame.rows.indexOf(r)+1));
+    td.addEventListener('focus',()=>showReferences(frame,{row:r.id,col:c.id}));
+    td.addEventListener('blur',()=>showReferences());
     td.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p,frame,{row:r.id,col:c.id},true);$('#cell-entry')?.focus();}});
     td.addEventListener('dblclick',e=>{e.stopPropagation();$('#cell-entry')?.focus();$('#cell-entry')?.select();});
     const divider=rowDivider(r),line=divider.width+'pt solid '+(r.divider?'#242933':'#d5d9de');
@@ -329,6 +359,7 @@ function drawCanvas(){
     slot.append(el('span',{class:'sheet-title'},'PAGE '+String(i+1).padStart(2,'0')),sheet);return slot;
   }));
   setupPrint(project.pages);
+  showReferences();
 }
 function setCell(frame,r,c,value){
   try{
@@ -372,9 +403,20 @@ function tableControls(frame){
   const entry=r&&c?r.cells[c.id]:null;
   const shown=entry?.formula?formatFormula(entry.formula,tableFrames(project),frame.id):entry?.value??'';
   const calculated=frame.invoiceItems&&frame.billing==='hourly'&&r?.billing!=='flat'&&c?.role==='displayNet';
+  const refreshReferences=e=>{
+    const value=e.target.value;
+    if(calculated||value===shown)return showReferences();
+    let entry={value};
+    if(value.startsWith('=')){
+      try{entry={formula:compileFormula(value,tableFrames(project),frame.id)};}
+      catch{ /* Clear highlights while a formula is incomplete. Validation runs on save. */ }
+    }
+    showReferences(frame,{row:r.id,col:c.id},entry);
+  };
   const field=r&&c?ctrl('Cell '+label(colIdx)+(rowIdx+1),el('textarea',{
     id:'cell-entry',rows:3,value:calculated?cellText(frame,r,c,tableFrames(project)):shown,
     placeholder:c.role==='duration'?'2h 45m or 2:45h':'Text, {{shortcode}}, or formula. Shift+Enter for a new line.',
+    onfocus:refreshReferences,oninput:refreshReferences,onblur:refreshReferences,
     onchange:e=>setCell(frame,r,c,e.target.value),
     onkeydown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.blur();}},
     ...(calculated?{readonly:true,title:'Calculated from duration × hourly rate. Choose Flat fee to enter a fixed amount.'}:{})
@@ -412,7 +454,8 @@ function tableControls(frame){
     hourly&&r?dropdown('Row billing',[['hourly','Hourly'],['flat','Flat fee']],r.billing||'hourly',value=>{r.billing=value;change('Row billing saved');}):null,
     hourly?check('Show totals',Boolean(frame.showTotals),value=>{frame.showTotals=value;change();}):null,
     hourly?el('p',{},'Enter 2h 45m or 2:45h in Duration. Net amounts use the shared hourly rate. For a flat fee, enter the amount in Net.'):null):null;
-  return el('div',{},group('Table',field,header,columnWidth,
+  const references=r&&c?el('div',{id:'cell-references',role:'group','aria-label':'Referenced cells'}):null;
+  return el('div',{},group('Table',field,references,header,columnWidth,
     c?cols(dropdown('Column alignment',[['left','Left'],['center','Center'],['right','Right']],c.align||'left',value=>{c.align=value;change();}),dropdown('Column format',[['plain','Plain'],['currency','EUR'],['duration','Duration']],c.format||'plain',value=>{c.format=value;change();})):null,
     check('Show column headings',frame.showHeader!==false,value=>{frame.showHeader=value;change();}),
     check('Use rows as invoice items',Boolean(frame.invoiceItems),v=>{frame.invoiceItems=v;change();}),itemMapping,

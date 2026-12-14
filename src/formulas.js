@@ -134,6 +134,17 @@ function resolve(tables, ref) {
   return { table, x, y };
 }
 
+function bounds(tables, node) {
+  const from = resolve(tables, node.type === 'range' ? node.from : node);
+  const to = node.type === 'range' ? resolve(tables, node.to) : from;
+  if (from.table.id !== to.table.id) fail('#REF!', 'A range must be in one table');
+  return {
+    table: from.table,
+    left: Math.min(from.x, to.x), right: Math.max(from.x, to.x),
+    top: Math.min(from.y, to.y), bottom: Math.max(from.y, to.y),
+  };
+}
+
 function showReference(ref, tables, localId) {
   try {
     const { table, x, y } = resolve(tables, ref);
@@ -172,6 +183,45 @@ export function formatFormula(ast, tables, currentTableId) {
   return '=' + show(ast);
 }
 
+function automaticNet(table, row, column, entry) {
+  return table.invoiceItems && column.role === 'displayNet' &&
+    (table.billing === 'hourly' ? row.billing !== 'flat' : !entry?.formula && entry?.value === '');
+}
+
+/** Direct inputs in formula order. A rectangular range is one reference. */
+export function cellReferences(tables, table, row, column, entry = row.cells[column.id]) {
+  const references = new Map();
+  function visit(node) {
+    switch (node?.type) {
+      case 'binary': visit(node.left); visit(node.right); break;
+      case 'unary': visit(node.operand); break;
+      case 'sum': node.args.forEach(visit); break;
+      case 'ref':
+      case 'range': {
+        let area;
+        try { area = bounds(tables, node); }
+        catch (error) {
+          if (error.code !== '#REF!') throw error;
+          return; // A deleted target must not hide the remaining references.
+        }
+        const key = [area.table.id, area.left, area.top, area.right, area.bottom].join(':');
+        if (!references.has(key)) {
+          references.set(key, {...area, label: formatFormula(node, tables, table.id).slice(1)});
+        }
+      }
+    }
+  }
+  if (automaticNet(table, row, column, entry)) {
+    const hourly = table.billing === 'hourly';
+    for (const role of hourly ? ['duration'] : ['quantity', 'unitPrice']) {
+      const source = table.columns.find(c => c.role === role);
+      if (source) visit({type: 'ref', tableId: table.id, rowId: row.id, colId: source.id});
+    }
+    if (hourly) visit(table.hourlyRate?.formula);
+  } else visit(entry?.formula);
+  return [...references.values()];
+}
+
 function scalarNumber(value) {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
   if (typeof value === 'string') {
@@ -199,8 +249,8 @@ export function evaluateCell(tables, tableId, rowId, colId) {
     active.add(key);
     try {
       let value;
-      const hourly=table.billing==='hourly',flat=table.rows[y].billing==='flat';
-      if(table.invoiceItems&&table.columns[x].role==='displayNet'&&(hourly?!flat:!data?.formula&&data?.value==='')){
+      const hourly=table.billing==='hourly';
+      if(automaticNet(table,table.rows[y],table.columns[x],data)){
         const read=role=>{const column=table.columns.find(c=>c.role===role);return column?cell(id,row,column.id):'';};
         const rate=hourly?(table.hourlyRate?.formula?compute(table.hourlyRate.formula):table.hourlyRate?.value??60):null;
         const line=rowLine(table,table.rows[y],read,rate);
@@ -212,12 +262,9 @@ export function evaluateCell(tables, tableId, rowId, colId) {
     } finally { active.delete(key); }
   }
   function* range(node) {
-    const from = resolve(tables, node.from);
-    const to = resolve(tables, node.to);
-    if (from.table.id !== to.table.id) fail('#REF!', 'A range must be in one table');
-    const { table } = from;
-    for (let y = Math.min(from.y, to.y); y <= Math.max(from.y, to.y); y++) {
-      for (let x = Math.min(from.x, to.x); x <= Math.max(from.x, to.x); x++) {
+    const { table, left, right, top, bottom } = bounds(tables, node);
+    for (let y = top; y <= bottom; y++) {
+      for (let x = left; x <= right; x++) {
         yield cell(table.id, table.rows[y].id, table.columns[x].id);
       }
     }
