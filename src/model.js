@@ -1,3 +1,4 @@
+import {addSummary, migrateTables} from './spreadsheet.js';
 import {compileFormula} from './formulas.js';
 export function id(){
   if(typeof crypto.randomUUID==='function')return crypto.randomUUID();
@@ -17,8 +18,8 @@ export function makePage(size='A4') {const [width,height]=formats[size];return {
 export const defaultFontFamily = type => type==='signature'?'ui-monospace, monospace':'Arial, sans-serif';
 const base = (type,name,x,y,w,h) => ({id:id(),type,name,x,y,w,h,style:{fontFamily:defaultFontFamily(type)}});
 export function makeText(name='Text',text='',x=20,y=20,w=95,h=23,style={}) {return {...base('text',name,x,y,w,h),text,style:{fontFamily:defaultFontFamily('text'),size:11,bold:false,italic:false,align:'left',...style}};}
-export function makeTable(name='Table',x=20,y=80,w=170,h=50,labels=['Item','Value'],values=[['','']],roles=[]) {
-  const columns=labels.map((label,i)=>({id:id(),label,...(roles[i]?{role:roles[i]}:{})}));
+export function makeTable(name='Table',x=20,y=80,w=170,h=50,labels=['Item','Value'],values=[['','']]) {
+  const columns=labels.map(label=>({id:id(),label}));
   const rows=values.map(row=>({id:id(),cells:Object.fromEntries(columns.map((c,i)=>[c.id,{value:row[i]??''}]))}));
   return {...base('table',name,x,y,w,h),columns,rows};
 }
@@ -45,14 +46,20 @@ export function createProject(demo=false) {
     ['Aktualisierung Plakat','0h 20m',''],
     ['Aktualisierung Pressematerialien','1h 45m',''],
     ['Korrekturrunde pauschal','',20]
-  ]:[['','','']],['description','duration','displayNet']);
-  Object.assign(items,{invoiceItems:true,billing:'hourly',taxRate:19,showHeader:false,showTotals:true});
+  ]:[['','','']]);
+  items.showHeader=false;
   items.style={...rate.style};
-  items.hourlyRate={value:'',formula:compileFormula('=Rates!C1',[rate,items],items.id)};
   items.columns.forEach((column,index)=>Object.assign(column,{width:[68,16,16][index],align:index?'right':'left'}));
   items.columns[2].format='currency';
-  items.rows.forEach(row=>row.divider={top:false,bottom:false,width:.5});
-  if(demo)items.rows.at(-1).billing='flat';
+  const [description,duration,amount]=items.columns.map(c=>c.id);
+  const formula=text=>compileFormula(text,[rate,items],items.id);
+  items.rows.forEach((row,i)=>{
+    row.divider={top:false,bottom:false,width:.5};
+    if(row.cells[amount].value==='')row.cells[amount].formula=formula('=ROUND(B'+(i+1)+'*Rates!C1, 2)');
+  });
+  const source={tableId:items.id,description,duration,amount,taxRate:19};
+  addSummary(items,source,id);
+  project.exportSources=[source];
   page.frames.push(
       makeText('Studio',demo?'STUDIO LINDEN\nDesign & direction':'{{seller.name}}\n{{seller.street}}\n{{seller.postcode}} {{seller.city}}',20,18,85,24,{size:11,bold:true}),
       makeText('Edition','RECHNUNG  /  {{number}}',135,18,55,10,{size:9,align:'right'}),
@@ -83,6 +90,7 @@ export function readProject(text){
     requireCondition(finite(page.width,50,1000)&&finite(page.height,50,1000)&&Array.isArray(page.frames)&&page.frames.length<=250,'Invalid page size or frames.');
     for(const f of page.frames){
       validId(f.id);
+      if(f.type==='girocode'&&f.quietZone!==undefined)requireCondition(typeof f.quietZone==='boolean','Invalid Girocode safe zone setting.');
       requireCondition(knownTypes.has(f.type)&&typeof f.name==='string'&&finite(f.x,0,1000)&&finite(f.y,0,1000)&&finite(f.w,1,1000)&&finite(f.h,1,1000)&&f.w<=page.width&&f.h<=page.height&&f.x+f.w<=page.width+0.001&&f.y+f.h<=page.height+0.001,'Invalid frame type or geometry.');
       if(f.style!==undefined){
         requireCondition(f.style&&typeof f.style==='object'&&!Array.isArray(f.style),'Invalid frame style.');
@@ -96,7 +104,7 @@ export function readProject(text){
         for(const key of ['showHeader','showTotals'])if(f[key]!==undefined)requireCondition(typeof f[key]==='boolean','Invalid table display setting.');
         if(f.taxRate!==undefined)requireCondition(finite(f.taxRate,0,100),'Invalid table VAT rate.');
         if(f.hourlyRate!==undefined)requireCondition(f.hourlyRate&&['string','number'].includes(typeof f.hourlyRate.value),'Invalid hourly rate.');
-        requireCondition(Array.isArray(f.columns)&&f.columns.length>=1&&f.columns.length<=52&&Array.isArray(f.rows)&&f.rows.length>=1&&f.rows.length<=500,'Invalid table size.');
+        requireCondition(Array.isArray(f.columns)&&f.columns.length>=1&&f.columns.length<=52&&Array.isArray(f.rows)&&f.rows.length>=1&&f.rows.length<=503,'Invalid table size.');
         for(const c of f.columns){
           validId(c.id);requireCondition(typeof c.label==='string','Invalid column header.');
           if(c.format!==undefined)requireCondition(['plain','currency','duration'].includes(c.format),'Invalid column format.');
@@ -115,5 +123,7 @@ export function readProject(text){
   const i=p.invoice;
   requireCondition(i&&typeof i==='object'&&i.currency==='EUR'&&Object.keys(invoiceFields).every(k=>typeof i[k]==='string'),'Invalid invoice data or unsupported currency.');
   for(const party of [i.seller,i.buyer])requireCondition(party&&Object.keys(partyFields).every(k=>typeof party[k]==='string'),'Invalid supplier or buyer data.');
+  if(p.exportSources!==undefined)requireCondition(Array.isArray(p.exportSources)&&p.exportSources.every(source=>typeof source?.tableId==='string'),'Invalid export sources.');
+  migrateTables(p,id);
   return p;
 }

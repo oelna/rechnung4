@@ -2,7 +2,14 @@
 
 ## Girocode
 
-`makeGirocode({ recipient, iban, amount, reference, bic })` returns the EPC payload and a standalone black-and-white SVG. Call it with resolved table values, not the formula string or displayed currency label. `amount` is an already-rounded EUR amount; strings can use a decimal point or comma, not thousands separators. Print the recipient, IBAN and payment reference in ordinary text as well. Show the code at a readable scale without cropping its four-module quiet zone.
+`makeGirocode({ recipient, iban, amount, reference, bic, quietZone })` returns the EPC payload and a standalone SVG. Pass the resolved values and a EUR amount rounded to cents. Amount strings accept a decimal point or comma without thousands separators. Print the recipient, IBAN and payment reference in ordinary text as well.
+
+The SVG defaults to black modules on a transparent background with no margin.
+The code stays square and aligns with the frame's top-left corner. Leave clear
+space around it in the layout, or select **Bank transfer QR → White background
+and safe zone** (`quietZone: true`) to include a white background and a
+four-module margin inside the frame. The setting is saved per frame and
+applies in the editor, preview and print. Check the finished layout with your scanner.
 
 - Uses EPC069-12 v3.1, payload version `002`, UTF-8, line feed, error correction M and maximum QR version 13. `reference` is the unstructured remittance text, not an ISO 11649 structured creditor reference.
 - Checks IBAN length and checksum for supported SEPA IBAN countries and territories, and requires a BIC for non-EEA IBANs. It does not check the account, ownership or whether the bank supports the transfer or QR feature. There is no IBAN lookup and no data is sent to a service.

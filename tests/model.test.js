@@ -42,15 +42,15 @@ test('refuses invalid imported geometry or HTML-like frame types',()=>{
   project.pages[0].frames[0].type='text';project.pages[0].frames[0].x=500;
   assert.throws(()=>readProject(JSON.stringify(project)),/geometry/);
 });
-test('tables keep the typed invoice mapping even when extra columns are present',()=>{
-  const project=createProject(true);const table=tableFrames(project).find(t=>t.invoiceItems);
+test('export sources follow column IDs when extra columns are present',()=>{
+  const project=createProject(true);const table=tableFrames(project).find(t=>t.name==='Items');
   table.columns.unshift({id:'extra',label:'Notes'});
   table.rows.forEach(r=>r.cells.extra={value:'internal'});
   assert.equal(invoiceFromProject(project).lines[0].description,'Konzept Saison 2022/23');
   assert.equal(invoiceFromProject(project).lines[0].unitPrice,60);
 });
 test('frame fonts, edited headings and row dividers round-trip without changing invoice data',()=>{
-  const project=createProject(true),invoice=invoiceFromProject(project),table=tableFrames(project).find(t=>t.invoiceItems);
+  const project=createProject(true),invoice=invoiceFromProject(project),table=tableFrames(project).find(t=>t.name==='Items');
   project.pages[0].frames[0].style.fontFamily='"Avenir Next", sans-serif';
   table.style.fontFamily='Georgia, serif';
   table.columns[0].label='Services & design';

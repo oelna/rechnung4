@@ -51,7 +51,7 @@ function normalizeAmount(input) {
   return (cents / 100).toFixed(2);
 }
 
-export function makeGirocode({ recipient, iban: input, amount, reference = '', bic = '' }) {
+export function makeGirocode({ recipient, iban: input, amount, reference = '', bic = '', quietZone = false }) {
   const owner = cleanField(recipient, 'Recipient', 70, true);
   const iban = checkIBAN(input);
   const bank = cleanField(bic, 'BIC', 11).toUpperCase();
@@ -68,7 +68,7 @@ export function makeGirocode({ recipient, iban: input, amount, reference = '', b
 
   const { QrCode, QrSegment } = qrcodegen;
   const qr = QrCode.encodeSegments([QrSegment.makeBytes([...bytes])], QrCode.Ecc.MEDIUM, 1, 13, -1, false);
-  const border = 4;
+  const border = quietZone ? 4 : 0;
   const size = qr.size + border * 2;
   const path = [];
   for (let y = 0; y < qr.size; y++) {
@@ -77,8 +77,8 @@ export function makeGirocode({ recipient, iban: input, amount, reference = '', b
     }
   }
   // SVG contains only constants and coordinates, never raw input.
+  const background = quietZone ? '<rect width="100%" height="100%" fill="white"/>' : '';
   const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + size + ' ' + size +
-    '" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="' +
-    path.join('') + '"/></svg>';
+    '" shape-rendering="crispEdges">' + background + '<path fill="black" d="' + path.join('') + '"/></svg>';
   return { payload, svg };
 }

@@ -1,8 +1,8 @@
 # Invoice Studio
 
-A desktop-first browser editor for invoices. The page is the layout; the invoice
-data and tagged item-table columns are the source for amounts, XRechnung, and
-signatures. Nothing is sent to a service by the app. No account, external font,
+A desktop-first browser editor for invoices. Tables work like spreadsheets.
+Enter values or formulas directly in any cell, including the totals.
+Nothing is sent to a service by the app. No account, external font,
 CDN, build step, or production npm install. The included sample data are fictional
 and must not be used to send an invoice or payment.
 
@@ -21,15 +21,17 @@ origin; use one consistent URL. This server is only for local use.
 
 ## Quick start
 
-- New invoices use an hourly layout: edit the amount in the **Rates** table
-  (initially €60/hour), then enter work descriptions and durations in **Items**.
-  Both `2h 45m` and `2:45h` work, as do `45m` and decimal hours such as `2.75`.
-  Net amounts, total time, VAT and the final total update automatically.
-  In the Items inspector, **Billing** sets the shared rate or a formula such as
-  `=Rates!C1`, and the VAT percentage (initially 19%). Select a row and choose
-  **Row billing → Flat fee** to enter a fixed net amount instead of a duration.
-  **+ Row** adds another hourly row before the automatic totals. Existing saved
-  projects keep their layout; use **Projects → New invoice** for the new template.
+- In the starter spreadsheet, edit the rate in **Rates** (initially €60/hour)
+  and enter work descriptions and durations in **Items**. Both `2h 45m` and
+  `2:45h` work, as do `45m` and decimal hours such as `2.75`.
+  Click any amount to see and edit its formula. For a fixed price, leave
+  the duration empty and replace the amount formula with a number. The
+  subtotal, VAT and total are ordinary rows. To change VAT, edit both
+  the label and the percentage in its formula.
+- Select a work row and click **+ Row** to insert a row below it. The editor
+  copies formulas that use the selected row, adjusts those references, and
+  expands ranges ending immediately above a subtotal. Check the formulas
+  after changing the table structure.
 - Select a page or layer in the left panels. Add a text, table, Girocode or
   signature frame from the tool strip. Drag the selected frame’s blue label to
   move it, or drag its bottom-right corner to resize it. The Properties panel
@@ -41,14 +43,16 @@ origin; use one consistent URL. This server is only for local use.
   right. Tab and Shift+Tab follow X → Y → width → height, skipping steppers.
   Drag a layer above or below another in **Layers** to change its stacking
   order. The top layer is in front; the bottom layer is behind.
-- Set each frame's font in **Properties → Font**. Choose a web-safe preset or
+- Set the font for text, table and signature frames in **Properties → Font**. Choose a web-safe preset or
   enter an installed font family, with optional fallbacks such as
   `"Avenir Next", sans-serif`. Fonts must be available on the viewing machine;
   native projects store the family name, not the font file.
 - In a text frame, use the bold/italic controls on a selected section of text,
   or type `**bold**` and `*italic*`. Bind invoice fields with
-  `{{number}}`, `{{seller.iban}}`, `{{buyer.name}}`, `{{net}}`,
-  `{{vat}}` or `{{total}}`.
+  `{{number}}`, `{{seller.iban}}` or `{{buyer.name}}`. Put `=Items!C9` in a
+  text frame to show a cell, or use `Total {{=Items!C9}} EUR` within text.
+  Format invoice dates with `=DATEFORMAT({{issueDate}}, "DD.MM.YYYY")`
+  or use `DAY`, `MONTH` and `YEAR` to get individual numbers.
 - Click a table cell and enter a value or a formula in Properties.
   Cell text also supports `{{number}}`, `{{buyer.name}}` and the other invoice
   shortcodes. Press **Shift+Enter** for a line break and **Enter** to save.
@@ -56,8 +60,8 @@ origin; use one consistent URL. This server is only for local use.
   `=Items!E1`, and `='Bank Details'!B2`. References track row and column IDs,
   not coordinates. Insertion moves their displayed addresses without changing
   the targets. Deleting a target yields `#REF!`. See [formulas](docs/formulas.md).
-- Each frame's **Font** settings include **Size · pt** and **Line height**;
-  line height accepts decimal multipliers such as `1.4` or `1.35`.
+- The **Font** settings include **Size · pt** and **Line height**.
+  Line height accepts decimal multipliers such as `1.4` or `1.35`.
 - Click a table header to edit **Column heading** in Properties, or focus the
   header and press Enter. Select a body cell to set that row's **Divider on top**,
   **Divider on bottom**, and **Line width · pt**. Adjacent row borders share an
@@ -65,13 +69,6 @@ origin; use one consistent URL. This server is only for local use.
   **Space after · mm** adds bottom padding to every cell in the selected row,
   with or without a divider. Blank lines, including trailing empty lines, are
   preserved in table cells and text frames.
-- To include a table in the actual invoice, select **Use rows as invoice items**,
-  then choose its billing method. Hourly tables map Description, Duration and
-  Net amount; quantity-based tables map Description, Quantity, Unit price and
-  VAT % in the column inspector.
-  Unit code defaults to C62 (one unit); optionally map a unit-code column.
-  To reflect a discount in XML, calculate the effective unit price in the
-  mapped column. Arbitrary layout text and other tables are not invoice lines.
 - To reopen an exported project, choose **Projects → Import JSON** and select
   its `.invoice.json` file. PDF and XRechnung XML exports cannot be imported.
   **Projects** also creates, opens and deletes browser-saved invoices. Export
@@ -87,12 +84,21 @@ origin; use one consistent URL. This server is only for local use.
   stylesheet requests per-page sizes. Browser/printer support for mixed media
   and borderless physical printing varies. Frames have fixed heights; a table
   does not automatically flow across pages. Always preview an invoice.
-- For XRechnung, fill **Invoice data**, check the visual invoice against the
-  structured data, and export XML separately from the visual PDF.
-  See [XRechnung profile and validation](docs/xrechnung.md).
-- For a Girocode, the default data are from the invoice. The inspector accepts
-  literals or stable cross-table formulas. Verify the amount, recipient and
-  IBAN in the payment app against the invoice before sending.
+- XRechnung and signing read the starter table's description and net
+  columns above the subtotal and check the visible totals. Keep these
+  cells in place for structured export. Other tables can supply inputs
+  through formulas. See [XRechnung profile and validation](docs/xrechnung.md).
+- In a Girocode, enter a literal amount or link the total with a formula
+  such as `=Items!C9` in the sample or `=Items!C4` in a fresh invoice.
+  Each field previews its resolved value beside the label. Focus a formula
+  to highlight its cells and use Tab or Shift+Tab to move between fields.
+  The code starts at the frame's top-left corner with a transparent background
+  and no padding. Enable **White background and safe zone** in **Bank transfer QR**
+  to include a white margin of four QR modules on each side inside the frame.
+  Other blank fields use invoice data. Use shortcodes like `{{seller.iban}}`
+  and `Invoice {{number}}`. The editor requires an IBAN and requires a BIC
+  only for non-EEA IBANs. Verify the amount, recipient and IBAN in the
+  payment app against the invoice before sending.
 - Signing generates/imports Ed25519 keys and can export an encrypted backup.
   Private keys are only unlocked for the current tab and never included in
   project exports. Print the signature/public key by placing a signature
@@ -107,10 +113,10 @@ origin; use one consistent URL. This server is only for local use.
 - `src/model.js` / `src/storage.js`: versioned model, native import, local storage.
 - `src/layout.js`: millimetres, moving, resizing, print page definitions.
 - `src/formulas.js`: parser, stable references, evaluator (no JavaScript eval).
-- `src/invoice.js` / `src/money.js`: convert mapped table rows into invoice data,
-  decimal arithmetic shared by XML and the layout.
-- `src/duration.js` / `src/billing.js`: duration parsing and the shared hourly,
-  flat-fee and quantity-based line calculations.
+- `src/spreadsheet.js`: starter formulas, row insertion, text references
+  and conversion of older projects to editable spreadsheets.
+- `src/duration.js`: duration parsing and display.
+- `src/invoice.js` / `src/money.js`: structured export and decimal arithmetic.
 - `src/xrechnung.js`, `src/girocode.js`, `src/signing.js`: export, payment QR,
   and cryptography, respectively. QR encoding is the single vendored runtime
   dependency, with its license intact.

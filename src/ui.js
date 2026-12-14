@@ -1,8 +1,9 @@
+import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
 import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
 import {loadProjects,saveProjects,importProject,download} from './storage.js';
 import {bindFrameDrag,position,constrain,setupPrint,clamp} from './layout.js';
-import {compileFormula,formatFormula,evaluateCell,cellReferences} from './formulas.js';
-import {invoiceFromProject,invoiceTotals,invoiceNumber,tableInvoiceLines} from './invoice.js';
+import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField} from './formulas.js';
+import {invoiceFromProject,invoiceTotals,invoiceNumber} from './invoice.js';
 import {durationMinutes,formatDuration} from './duration.js';
 
 const $=(s,node=document)=>node.querySelector(s);
@@ -98,7 +99,6 @@ let payment=null, signing=null, xml=null;
 const money=x=>Number(x).toLocaleString('en-IE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
 const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false})+' €';
 const serial=()=>invoiceFromProject(project);
-const getTotals=()=>invoiceTotals(serial());
 const safeName=()=> (project.invoice.number||project.name||'invoice').replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,100);
 const pdfName=()=>[project.invoice.number.trim()||project.name.trim()||'invoice',project.invoice.buyer.name.trim()].filter(Boolean).join(' - ').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/g,'').slice(0,180)||'invoice';
 let titleBeforePrint=null;
@@ -123,6 +123,10 @@ function newFrame(type){
   if(type==='text')f=makeText('Text frame','Edit this text in Properties.',16,26,82,27);
   else if(type==='table')f=makeTable(uniqueTableName(project),16,60,Math.min(172,page.width-16),40);
   else f=makeFrame(type,types[type].replace(' frame',''));
+  if(type==='girocode'){
+    const amount=defaultAmount(project);
+    if(amount)f.bindings.amount={ast:amount};
+  }
   Object.assign(f,constrain(page,f));page.frames.push(f);selected=f;cellSelection=null;change('Added '+types[type].toLowerCase());
   document.querySelector('.frame.selected')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
@@ -174,75 +178,73 @@ function drawStructure(){
     button.append(el('span',{},f.name));return button;
   }));
 }
-function resolveTemplate(text){
-  return text.replace(/\{\{\s*([\w.]+)\s*\}\}/g,(_,key)=>{
-    if(['net','vat','total'].includes(key)){try{return money(getTotals()[key]);}catch{return '⚠';}}
-    if(!/^((seller|buyer)\.)?[a-zA-Z]+$/.test(key))return '';
-    let current=project.invoice;for(const part of key.split('.'))current=current&&Object.hasOwn(current,part)?current[part]:undefined;
-    return typeof current==='string'?current:'';
+function expressionValue(text,tables,expressions){
+  try{
+    const ast=expressions?.[text]||compileFormula(text,tables);
+    const value=evaluateFormula(ast,tables,project.invoice);
+    return typeof value==='number'&&!/\b(DAY|MONTH|YEAR)\s*\(/i.test(text)?money(value):String(value);
+  }catch(error){return error.code||'#VALUE!';}
+}
+function resolveTemplate(text,expressions){
+  return text.replace(/\{\{\s*([\w.]+|=(?:[^{}]|\{\{[^{}]+\}\})+)\s*\}\}/g,(_,key)=>{
+    if(key.startsWith('='))return expressionValue(key,tableFrames(project),expressions);
+    return invoiceField(project.invoice,key)??'';
   });
 }
-function renderText(frame){
+function renderText(frame,p,tables){
   const node=el('div',{class:'frame-content frame-text'});
   node.style.fontSize=frame.style.size+'pt';
   node.style.fontWeight=frame.style.bold?'700':'400';
   node.style.fontStyle=frame.style.italic?'italic':'normal';
   node.style.textAlign=frame.style.align;
   // Format explicit markers before substituting invoice fields, so fields are never markup.
-  for(const part of frame.text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/)){
-    if(part.startsWith('**')&&part.endsWith('**')&&part.length>4)node.append(el('strong',{},resolveTemplate(part.slice(2,-2))));
-    else if(part.startsWith('*')&&part.endsWith('*')&&part.length>2)node.append(el('em',{},resolveTemplate(part.slice(1,-1))));
-    else node.append(resolveTemplate(part));
+  const expressions=[];
+  const source=frame.text.replace(expressionPattern,(_,inline,standalone)=>{
+    const text=inline||standalone;
+    expressions.push(expressionValue(text,tables,frame.expressions));
+    return '\u0000'+(expressions.length-1)+'\u0000';
+  });
+  const render=text=>resolveTemplate(text).replace(/\u0000(\d+)\u0000/g,(_,i)=>expressions[i]);
+  for(const part of source.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/)){
+    if(part.startsWith('**')&&part.endsWith('**')&&part.length>4)node.append(el('strong',{},render(part.slice(2,-2))));
+    else if(part.startsWith('*')&&part.endsWith('*')&&part.length>2)node.append(el('em',{},render(part.slice(1,-1))));
+    else node.append(render(part));
   }
   node.classList.toggle('trailing-newline',/[\r\n]$/.test(node.textContent));
   return node;
 }
 function cellText(table,r,c,tables){
   try{
-    const raw=evaluateCell(tables,table.id,r.id,c.id);
-    const value=typeof raw==='string'?resolveTemplate(raw):raw;
+    const raw=evaluateCell(tables,table.id,r.id,c.id,project.invoice);
+    const value=typeof raw==='string'?resolveTemplate(raw,r.cells[c.id].expressions):raw;
     if(value==='')return '';
     if(c.format==='currency'){
       const number=invoiceNumber(value);if(!Number.isFinite(number))throw Error('Not a currency amount.');
       return euro(number);
     }
     if(c.format==='duration')return formatDuration(durationMinutes(value));
-    if(table.invoiceItems&&c.role==='displayNet'&&!r.cells[c.id].formula&&r.cells[c.id].value==='')return money(value);
     return String(value);
   }catch(e){return e.code||'#VALUE!';}
 }
-function renderTableTotals(frame,tables){
-  if(!frame.invoiceItems||!frame.showTotals)return null;
-  try{
-    const lines=tableInvoiceLines(frame,tables),totals=invoiceTotals({lines});
-    const taxRates=[...new Set(lines.map(line=>line.taxRate))];
-    const vatLabel=taxRates.length>1?'Mwst':'Mwst '+(taxRates[0]??frame.taxRate??19)+'%';
-    const minutes=lines.reduce((sum,line)=>sum+(line.unitCode==='MIN'?line.quantity:line.unitCode==='HUR'?line.quantity*60:0),0);
-    const summary=(label,duration,amount,className)=>el('tr',{class:className},...frame.columns.map((c,index)=>el('td',{
-      style:'text-align:'+(c.align||(c.role==='displayNet'||c.role==='duration'?'right':'left'))
-    },c.role==='displayNet'?euro(amount):c.role==='duration'?duration:index===0?label:'')));
-    return el('tfoot',{class:'table-summary'},
-      summary('Summe',formatDuration(minutes),totals.net,'subtotal'),
-      summary(vatLabel,'',totals.vat,'tax'),
-      summary('Gesamt','',totals.total,'grand-total'));
-  }catch(e){return el('tfoot',{},el('tr',{},el('td',{colspan:frame.columns.length,class:'error'},e.message)));}
-}
 const referenceColors=['#1677e5','#199350','#dc7312','#9252d5','#db3956','#008e9c','#be429c','#827c08'];
 function showReferences(frame=selected,cell=cellSelection,entry){
-  const boards=$('#artboards');
-  for(const td of boards.querySelectorAll('td.referenced')){
-    td.classList.remove('referenced');
-    td.style.removeProperty('--reference-color');
-  }
   const r=frame?.rows?.find(row=>row.id===cell?.row),c=frame?.columns?.find(col=>col.id===cell?.col);
   const references=r&&c?cellReferences(tableFrames(project),frame,r,c,entry):[];
   const key=$('#cell-references');
   // Keyboard focus can move over the canvas without selecting a new cell in Properties.
   const selectedCell=frame===selected&&cell?.row===cellSelection?.row&&cell?.col===cellSelection?.col;
-  if(key&&selectedCell)key.replaceChildren();
+  paintReferences(references,selectedCell?key:null);
+}
+function paintReferences(references,key){
+  const boards=$('#artboards');
+  for(const td of boards.querySelectorAll('td.referenced')){
+    td.classList.remove('referenced');
+    td.style.removeProperty('--reference-color');
+  }
+  if(key)key.replaceChildren();
   references.forEach(({table,left,right,top,bottom,label},index)=>{
     const color=referenceColors[index%referenceColors.length];
-    if(key&&selectedCell)key.append(el('span',{style:'--reference-color:'+color},label));
+    if(key)key.append(el('span',{style:'--reference-color:'+color},label));
     const body=$('.frame[data-frame="'+CSS.escape(table.id)+'"] tbody',boards);
     if(!body)return;
     for(let y=top;y<=bottom;y++){
@@ -287,40 +289,101 @@ function renderTable(frame,p,tables){
       onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();edit();}}
     },c.label||'\u00a0');
   });
-  const table=el('table',{'aria-label':frame.name},widths,frame.showHeader===false?null:el('thead',{},el('tr',{},...headers)),body,renderTableTotals(frame,tables));
+  const table=el('table',{'aria-label':frame.name},widths,frame.showHeader===false?null:el('thead',{},el('tr',{},...headers)),body);
   if(frame.style?.size)table.style.fontSize=frame.style.size+'pt';
   if(frame.style?.lineHeight)table.style.lineHeight=frame.style.lineHeight;
   return el('div',{class:'frame-content'},table);
 }
-function bindingValue(raw,tableList){
-  if(!raw?.trim())return '';
-  const prepared=raw.trim();
-  if(!prepared.startsWith('='))return resolveTemplate(prepared);
-  if(!tableList.length)throw Error('Add a table before using cell references.');
-  // A virtual one-cell table makes the formula selectable without polluting the document.
-  const table={id:'__format_binding__',name:'__format_binding__',columns:[{id:'one',label:'One'}],rows:[{id:'one',cells:{one:{value:''}}}]};
-  const all=[...tableList,table];table.rows[0].cells.one.formula=compileFormula(prepared,all,table.id);
-  return evaluateCell(all,table.id,'one','one');
+const qrFields=[
+  ['recipient','Recipient','{{seller.name}}'],
+  ['iban','IBAN','{{seller.iban}}'],
+  ['amount','Amount · EUR',''],
+  ['reference','Reference','{{number}}'],
+  ['bic','BIC','{{seller.bic}}']
+];
+function parseBinding(text,tables){
+  if(text.trim().startsWith('='))return {ast:compileFormula(text,tables)};
+  if(!text.includes('{{='))return text;
+  const binding={value:text};
+  bindText(binding,tables);
+  return binding;
 }
-function bindingFromFrame(frame,key,tables){
-  const b=frame.bindings?.[key];
-  if(typeof b==='object'&&b?.ast){
-    const table={id:'__format_binding__',name:'__format_binding__',columns:[{id:'one',label:'One'}],rows:[{id:'one',cells:{one:{value:'',formula:b.ast}}}]};
-    return evaluateCell([...tables,table],table.id,'one','one');
-  }
-  return bindingValue(typeof b==='string'?b:'',tables);
+function displayBinding(binding,tables){
+  if(binding?.ast)return formatFormula(binding.ast,tables);
+  if(typeof binding?.value==='string')return editableText(binding,tables);
+  return binding||'';
 }
-function displayBinding(frame,key,tables){
-  const b=frame.bindings?.[key];return b?.ast?formatFormula(b.ast,tables,'__format_binding__'):b||'';
+function resolveBinding(binding,fallback,tables){
+  if(binding?.ast)return evaluateFormula(binding.ast,tables,project.invoice);
+  const text=(binding?.value??binding??'').trim()||fallback;
+  if(text.startsWith('='))return evaluateFormula(compileFormula(text,tables),tables,project.invoice);
+  return resolveTemplate(text,binding?.expressions);
+}
+function qrControls(frame,example){
+  const tables=tableFrames(project);
+  const fields=qrFields.map(([key,label,fallback])=>{
+    const id='qr-'+key;
+    const hint=el('span',{id:id+'-preview',class:'qr-preview'});
+    const field=el('input',{id,value:displayBinding(frame.bindings?.[key],tables),
+      placeholder:fallback||'Amount or '+example,'aria-describedby':hint.id,spellcheck:'false'});
+    function refresh(){
+      const text=field.value.trim();
+      let references=[],value='';
+      try{
+        const saved=frame.bindings?.[key];
+        const binding=saved?.ast&&field.value===displayBinding(saved,tables)?saved:parseBinding(text,tables);
+        const expressions=binding.ast?[binding.ast]:Object.values(binding.expressions||{});
+        references=formulaReferences(tables,expressions);
+        if(!text||text.startsWith('=')||text.includes('{{')){
+          const result=resolveBinding(binding,fallback,tables);
+          value=key==='amount'&&typeof result==='number'?money(result):String(result);
+        }
+      }catch(error){value=error.code||'#VALUE!';}
+      hint.textContent=value;
+      hint.title=value;
+      if(field===document.activeElement)paintReferences(references);
+    }
+    field.addEventListener('focus',refresh);
+    field.addEventListener('input',refresh);
+    field.addEventListener('blur',()=>paintReferences([]));
+    field.addEventListener('keydown',event=>{if(event.key==='Enter')field.blur();});
+    field.addEventListener('change',()=>{
+      try{
+        frame.bindings??={};
+        frame.bindings[key]=parseBinding(field.value,tables);
+        field.value=displayBinding(frame.bindings[key],tables);
+        persist('Girocode binding saved');
+        // Keep the inspector and its native Tab order intact when committing an edit.
+        const content=$('.frame.selected .frame-content');
+        if(content&&selected===frame)content.replaceChildren(...renderQR(frame,page,tables).childNodes);
+      }catch(error){
+        field.value=displayBinding(frame.bindings?.[key],tables);
+        status(error.message,true);
+      }
+      refresh();
+    });
+    refresh();
+    return el('div',{class:'field'},el('div',{class:'qr-label'},el('label',{for:id},label),hint),field);
+  });
+  return group('Bank transfer QR',...fields,
+    check('White background and safe zone',Boolean(frame.quietZone),enabled=>{
+      frame.quietZone=enabled;
+      persist('Girocode appearance saved');
+      drawCanvas();
+    }),
+    el('p',{},'Enter an amount or link a total cell, e.g. '+example+'. Other fields default to invoice data. Use shortcodes like {{seller.iban}} or “Invoice {{number}}”.'),
+    el('p',{},'You can leave BIC blank for German and other EEA IBANs.'),
+    el('p',{},'Check that the payment data match the invoice before exporting.'));
 }
 function renderQR(frame,p,tables){
   const node=el('div',{class:'frame-content'});
   if(!payment)return node;
   try{
-    const get=k=>bindingFromFrame(frame,k,tables);
-    const q=payment.makeGirocode({recipient:String(get('recipient')||project.invoice.seller.name),iban:String(get('iban')||project.invoice.seller.iban),amount:Number(get('amount')||getTotals().total),reference:String(get('reference')||project.invoice.number),bic:String(get('bic')||project.invoice.seller.bic)});
+    const values=Object.fromEntries(qrFields.map(([key,,fallback])=>[key,resolveBinding(frame.bindings?.[key],fallback,tables)]));
+    if(String(values.amount).trim()==='')throw Error('Enter an amount or reference a total cell.');
+    const q=payment.makeGirocode({...values,quietZone:frame.quietZone});
     const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(q.svg);
-    node.append(el('img',{src,alt:'SEPA bank transfer QR code',style:'width:100%;height:100%;object-fit:contain;display:block'}));
+    node.append(el('img',{src,alt:'SEPA bank transfer QR code',style:'width:100%;height:100%;object-fit:contain;object-position:left top;display:block'}));
   }catch(e){node.append(el('p',{class:'error','data-print-hide':true},e.message));}
   return node;
 }
@@ -363,8 +426,8 @@ function drawCanvas(){
 }
 function setCell(frame,r,c,value){
   try{
-    if(frame.billing==='hourly'&&c.role==='duration'&&r.billing!=='flat'&&value.trim()&&!value.startsWith('='))durationMinutes(value);
     r.cells[c.id]=value.startsWith('=')?{value:'',formula:compileFormula(value,tableFrames(project),frame.id)}:{value};
+    if(!value.startsWith('=')&&value.includes('{{='))bindText(r.cells[c.id],tableFrames(project));
     change('Cell saved');
   }catch(e){status(e.message,true);}
 }
@@ -389,9 +452,8 @@ function tableControls(frame){
   const r=frame.rows[rowIdx],c=frame.columns[colIdx];
   const addRow=(before=false)=>{
     if(frame.rows.length>=500)return status('Table already has 500 rows.',true);
-    const nr={id:id(),cells:Object.fromEntries(frame.columns.map(col=>[col.id,{value:''}]))};
-    if(frame.billing==='hourly')nr.divider={top:false,bottom:false,width:.5};
-    frame.rows.splice(before&&r?rowIdx:r?rowIdx+1:frame.rows.length,0,nr);cellSelection={row:nr.id,col:(c||frame.columns[0]).id};change('Inserted row');
+    const nr=insertRow(frame,rowIdx,before,id());
+    cellSelection={row:nr.id,col:(c||frame.columns[0]).id};change('Inserted row');
   };
   const addCol=(before=false)=>{
     if(frame.columns.length>=52)return status('Table already has 52 columns.',true);
@@ -401,11 +463,10 @@ function tableControls(frame){
   };
   const label=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const entry=r&&c?r.cells[c.id]:null;
-  const shown=entry?.formula?formatFormula(entry.formula,tableFrames(project),frame.id):entry?.value??'';
-  const calculated=frame.invoiceItems&&frame.billing==='hourly'&&r?.billing!=='flat'&&c?.role==='displayNet';
+  const shown=entry?.formula?formatFormula(entry.formula,tableFrames(project),frame.id):entry?.expressions?editableText(entry,tableFrames(project)):entry?.value??'';
   const refreshReferences=e=>{
     const value=e.target.value;
-    if(calculated||value===shown)return showReferences();
+    if(value===shown)return showReferences();
     let entry={value};
     if(value.startsWith('=')){
       try{entry={formula:compileFormula(value,tableFrames(project),frame.id)};}
@@ -414,19 +475,14 @@ function tableControls(frame){
     showReferences(frame,{row:r.id,col:c.id},entry);
   };
   const field=r&&c?ctrl('Cell '+label(colIdx)+(rowIdx+1),el('textarea',{
-    id:'cell-entry',rows:3,value:calculated?cellText(frame,r,c,tableFrames(project)):shown,
-    placeholder:c.role==='duration'?'2h 45m or 2:45h':'Text, {{shortcode}}, or formula. Shift+Enter for a new line.',
+    id:'cell-entry',rows:3,value:shown,
+    placeholder:c.format==='duration'?'2h 45m or 2:45h':'Text, {{shortcode}}, or formula. Shift+Enter for a new line.',
     onfocus:refreshReferences,oninput:refreshReferences,onblur:refreshReferences,
     onchange:e=>setCell(frame,r,c,e.target.value),
     onkeydown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.blur();}},
-    ...(calculated?{readonly:true,title:'Calculated from duration × hourly rate. Choose Flat fee to enter a fixed amount.'}:{})
   })):el('p',{},'Select a header to edit its heading, or a cell to edit its value and row dividers.');
   const header=c?input('Column heading',c.label,v=>{c.label=v;change('Column heading saved');},{id:'column-heading'}):null;
   header?.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}});
-  const itemMapping=c&&frame.invoiceItems?dropdown('Invoice field',[['','Not mapped'],['description','Description'],['duration','Duration'],['quantity','Quantity'],['unitPrice','Unit price'],['taxRate','VAT %'],['unitCode','Unit code'],['displayNet','Net amount']],c.role||'',v=>{
-    if(v)frame.columns.filter(x=>x.role===v).forEach(x=>delete x.role);
-    if(v)c.role=v;else delete c.role;change('Invoice mapping updated');
-  }):null;
   const columnWidth=c?input('Column width weight',Number.isFinite(c.width)?c.width:Math.round(100/frame.columns.length),v=>{c.width=clamp(Number(v)||1,1,100);change();},{type:'number',min:1,max:100}):null;
   const setDivider=(key,value)=>{r.divider={...rowDivider(r),[key]:value};change('Row divider saved');};
   const dividers=r?group('Row '+(rowIdx+1)+' dividers',
@@ -435,33 +491,13 @@ function tableControls(frame){
     check('Divider on bottom',rowDivider(r).bottom,value=>setDivider('bottom',value)),
     input('Line width · pt',rowDivider(r).width,value=>{if(value!==''&&Number.isFinite(Number(value)))setDivider('width',clamp(Number(value),.1,10));},{type:'number',min:.1,max:10,step:.05}),
     input('Space after · mm',r.spaceAfter??0,value=>{if(value!==''&&Number.isFinite(Number(value))){r.spaceAfter=clamp(Number(value),0,100);change('Row spacing saved');}},{type:'number',min:0,max:100,step:.1,title:'Extra bottom padding for every cell in this row.'})):null;
-  const hourly=frame.invoiceItems&&frame.billing==='hourly';
-  const billing=frame.invoiceItems?group('Billing',
-    dropdown('Billing method',[['quantity','Quantity × unit price'],['hourly','Duration × hourly rate']],frame.billing||'quantity',value=>{
-      frame.billing=value;
-      const quantity=frame.columns.find(c=>c.role===(value==='hourly'?'quantity':'duration'));
-      if(quantity)quantity.role=value==='hourly'?'duration':'quantity';
-      change('Billing method saved');
-    }),
-    hourly?input('Hourly rate · EUR or formula',frame.hourlyRate?.formula?formatFormula(frame.hourlyRate.formula,tableFrames(project),frame.id):frame.hourlyRate?.value??60,value=>{
-      try{
-        if(value.startsWith('='))frame.hourlyRate={value:'',formula:compileFormula(value,tableFrames(project),frame.id)};
-        else{const rate=invoiceNumber(value);if(!value.trim()||!Number.isFinite(rate)||rate<0)throw Error('Enter a nonnegative hourly rate.');frame.hourlyRate={value:rate};}
-        change('Hourly rate saved');
-      }catch(e){status(e.message,true);}
-    },{placeholder:'60 or =Rates!C1'}):null,
-    hourly?input('VAT · %',frame.taxRate??19,value=>{if(value!==''&&Number.isFinite(Number(value))){frame.taxRate=clamp(Number(value),0,100);change();}},{type:'number',min:0,max:100,step:.1}):null,
-    hourly&&r?dropdown('Row billing',[['hourly','Hourly'],['flat','Flat fee']],r.billing||'hourly',value=>{r.billing=value;change('Row billing saved');}):null,
-    hourly?check('Show totals',Boolean(frame.showTotals),value=>{frame.showTotals=value;change();}):null,
-    hourly?el('p',{},'Enter 2h 45m or 2:45h in Duration. Net amounts use the shared hourly rate. For a flat fee, enter the amount in Net.'):null):null;
   const references=r&&c?el('div',{id:'cell-references',role:'group','aria-label':'Referenced cells'}):null;
   return el('div',{},group('Table',field,references,header,columnWidth,
     c?cols(dropdown('Column alignment',[['left','Left'],['center','Center'],['right','Right']],c.align||'left',value=>{c.align=value;change();}),dropdown('Column format',[['plain','Plain'],['currency','EUR'],['duration','Duration']],c.format||'plain',value=>{c.format=value;change();})):null,
     check('Show column headings',frame.showHeader!==false,value=>{frame.showHeader=value;change();}),
-    check('Use rows as invoice items',Boolean(frame.invoiceItems),v=>{frame.invoiceItems=v;change();}),itemMapping,
     row(btn('+ Row',()=>addRow()),btn('+ Column',()=>addCol()),btn('Insert row before',()=>addRow(true),{disabled:!r}),btn('Insert column before',()=>addCol(true),{disabled:!c})),
     row(btn('Delete row',()=>{frame.rows.splice(rowIdx,1);cellSelection=null;change();},{disabled:!r||frame.rows.length===1,class:'danger'}),btn('Delete column',()=>{frame.columns.splice(colIdx,1);frame.rows.forEach(x=>delete x.cells[c.id]);cellSelection=null;change();},{disabled:!c||frame.columns.length===1,class:'danger'})),
-    el('p',{},'Use =SUM(B1:B3), =B1*Rates!C1 or =Items!C1. Duration arithmetic uses hours.')),billing,dividers);
+    el('p',{},'Use =SUM(B1:B3), =ROUND(B1*Rates!C1, 2) or =DUR2MINUTES(B1). Duration arithmetic uses hours.')),dividers);
 }
 function drawProperties(){
   const target=$('#properties');target.replaceChildren();
@@ -474,6 +510,8 @@ function drawProperties(){
     return;
   }
   const f=selected;
+  const amount=defaultAmount(project);
+  const example=amount?.type==='ref'?formatFormula(amount,tableFrames(project)):'=Items!E6';
   const dimension=(text,k)=>input(text,f[k],v=>{if(v!==''&&Number.isFinite(Number(v))){f[k]=Number(v);Object.assign(f,constrain(page,f));change();}},{type:'number',step:.1});
   target.append(group(types[f.type],input('Name',f.name,v=>{
     const clean=v.trim();if(!clean)return status('Name cannot be blank.',true);
@@ -481,31 +519,22 @@ function drawProperties(){
     f.name=clean;change();
   }),cols(el('div',{},dimension('X · mm','x'),dimension('Y · mm','y')),el('div',{},dimension('Width · mm','w'),dimension('Height · mm','h'))),
   row(btn('Send back',()=>{page.frames.splice(page.frames.indexOf(f),1);page.frames.unshift(f);change();}),btn('Bring front',()=>{page.frames.splice(page.frames.indexOf(f),1);page.frames.push(f);change();}),btn('Delete frame',()=>{if(confirm('Delete '+f.name+'?')){page.frames.splice(page.frames.indexOf(f),1);selected=null;cellSelection=null;change();}},{class:'danger'}))));
-  target.append(fontControls(f));
+  if(f.type!=='girocode')target.append(fontControls(f));
   if(f.type==='text'){
-    const editor=el('textarea',{value:f.text,id:'frame-text-entry',oninput:e=>{
-      f.text=e.target.value;
+    const editor=el('textarea',{value:editableText(f,tableFrames(project)),id:'frame-text-entry',oninput:e=>{
+      f.text=e.target.value;bindText(f,tableFrames(project));
       persist();drawCanvas();
     }});
     const wrap=marker=>{
       const a=editor.selectionStart,b=editor.selectionEnd;if(a===b){editor.focus();return;}
-      editor.setRangeText(marker+editor.value.slice(a,b)+marker,a,b,'select');f.text=editor.value;persist();drawCanvas();editor.focus();
+      editor.setRangeText(marker+editor.value.slice(a,b)+marker,a,b,'select');f.text=editor.value;bindText(f,tableFrames(project));persist();drawCanvas();editor.focus();
     };
     target.append(group('Text',ctrl('Content',editor),row(btn('B',()=>wrap('**'),{title:'Bold selected text','aria-label':'Bold selected text'}),btn('I',()=>wrap('*'),{title:'Italicize selected text','aria-label':'Italicize selected text'})),
       dropdown('Alignment',[['left','Left'],['center','Center'],['right','Right']],f.style.align,v=>{f.style.align=v;change();}),
-      check('Bold frame',Boolean(f.style.bold),v=>{f.style.bold=v;change();}),check('Italic frame',Boolean(f.style.italic),v=>{f.style.italic=v;change();}),el('p',{},'Text can bind to {{number}}, {{buyer.name}}, {{seller.iban}} or {{total}}.')));
+      check('Bold frame',Boolean(f.style.bold),v=>{f.style.bold=v;change();}),check('Italic frame',Boolean(f.style.italic),v=>{f.style.italic=v;change();}),el('p',{},'Use {{number}}, {{buyer.name}} or {{seller.iban}}. Link a cell with '+example+' or write Total {{'+example+'}} EUR.')));
   }
   if(f.type==='table')target.append(tableControls(f));
-  if(f.type==='girocode'){
-    const tables=tableFrames(project);
-    const fields=[['recipient','Recipient','Seller name'],['iban','IBAN','Seller IBAN'],['amount','Amount · EUR','Invoice total'],['reference','Reference','Invoice number'],['bic','BIC','Seller BIC']];
-    target.append(group('Bank transfer QR',...fields.map(([key,title,placeholder])=>input(title,displayBinding(f,key,tables),v=>{
-      try{if(v.startsWith('=')){
-        const virtual={id:'__format_binding__',name:'__format_binding__',columns:[{id:'one',label:'One'}],rows:[{id:'one',cells:{one:{value:''}}}]};
-        f.bindings[key]={ast:compileFormula(v,[...tables,virtual],virtual.id)};
-      }else f.bindings[key]=v;change('Girocode binding saved');}catch(e){status(e.message,true);}
-    },{placeholder})),el('p',{},'Leave blank to use invoice data. Use =Bank!A1 for a stable table reference. Export only after checking that payment data match the invoice.')));
-  }
+  if(f.type==='girocode')target.append(qrControls(f,example));
   if(f.type==='signature')target.append(group('Document signature',
     el('p',{},keys?'A signing key is unlocked in this tab.':'No key unlocked. Open Signing keys to create or import one.'),
     el('p',{},'This is a document integrity signature, not a certified German fiscal TSE. The verifier must know which public key to trust.'),
@@ -529,10 +558,13 @@ function drawLibrary(){
 }
 function openInvoice(){
   const form=$('#invoice-fields');
+  const girocodeHints={iban:'Required for Girocode',bic:'Required for Girocode only with a non-EEA IBAN'};
   const fieldset=(title,data,fields,prefix='')=>el('fieldset',{},el('legend',{},title),cols(...Object.entries(fields).map(([k,label])=>{
     const input=el('input',{value:data[k],type:k.endsWith('Date')?'date':'text',autocomplete:'off'});
     input.dataset.key=k;
-    return ctrl(el('span',{class:'field-label'},label,el('code',{class:'field-shortcode'},'{{'+prefix+k+'}}')),input);
+    const field=ctrl(el('span',{class:'field-label'},label,el('code',{class:'field-shortcode'},'{{'+prefix+k+'}}')),input);
+    if(prefix==='seller.'&&girocodeHints[k])field.append(el('span',{},girocodeHints[k]));
+    return field;
   })));
   const fs=[fieldset('Invoice',project.invoice,invoiceFields),fieldset('Seller',project.invoice.seller,partyFields,'seller.'),
     fieldset('Buyer',project.invoice.buyer,Object.fromEntries(Object.entries(partyFields).filter(([k])=>['name','street','city','postcode','country','email','endpoint','endpointScheme','vatId'].includes(k))),'buyer.')];

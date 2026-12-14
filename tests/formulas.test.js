@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileFormula, formatFormula, evaluateCell, cellReferences} from '../src/formulas.js';
+import {compileFormula, formatFormula, evaluateCell, evaluateFormula, cellReferences} from '../src/formulas.js';
+import {bindText, editableText} from '../src/spreadsheet.js';
 
 const makeTable = (id, name, grid) => ({
   id, type: 'table', name, columns: grid[0].map((_, i) => ({id: id + 'c' + i})),
@@ -18,6 +19,113 @@ const putFormula = (tables, table, x, y, input) => {
   table.rows[y].cells[table.columns[x].id] = cell;
   return cell.formula;
 };
+
+function calculate(input) {
+  const {items, tables} = setup();
+  const formula = putFormula(tables, items, 2, 0, input);
+  const formatted = formatFormula(formula, tables, items.id);
+  assert.deepEqual(compileFormula(formatted, tables, items.id), formula, formatted);
+  return evaluateCell(tables, items.id, 'ir0', 'ic2');
+}
+
+test('calendar formulas read live invoice fields and support arithmetic and formatting', () => {
+  const {items, tables} = setup();
+  const invoice = {issueDate:'2024-02-29', dueDate:'2026-03-08', deliveryDate:'2026-12-01'};
+  const formula = putFormula(tables,items,2,0,'=day({{issueDate}}) + MONTH({{issueDate}})');
+  assert.equal(formatFormula(formula,tables,items.id),'=DAY({{issueDate}}) + MONTH({{issueDate}})');
+  assert.equal(evaluateCell(tables,'i','ir0','ic2',invoice),31);
+  invoice.issueDate='2026-12-14';
+  assert.equal(evaluateCell(tables,'i','ir0','ic2',invoice),26);
+  items.rows[0].cells.ic0.value='{{dueDate}}';
+  for (const [source, expected] of [
+    ['=YEAR({{deliveryDate}})',2026],
+    ['=DATEFORMAT({{dueDate}}, "DD.MM.YYYY")','08.03.2026'],
+    ['=DATEFORMAT({{deliveryDate}}, "d/m/yy")','1/12/26'],
+    ['=DATEFORMAT(A1, "YYYYMMDD")','20260308'],
+    ['=MONTH("2026-03-08") + MINUTE(TIME(1, 15))',18],
+  ]) {
+    const ast=compileFormula(source,tables,'i');
+    assert.deepEqual(compileFormula(formatFormula(ast,tables,'i'),tables,'i'),ast);
+    assert.equal(evaluateFormula(ast,tables,invoice),expected);
+  }
+  const frame={text:'Due {{=DATEFORMAT({{dueDate}}, "DD.MM.YYYY")}} for {{number}}'};
+  bindText(frame,tables);
+  assert.equal(editableText(frame,tables),frame.text);
+  assert.equal(evaluateFormula(Object.values(frame.expressions)[0],tables,invoice),'08.03.2026');
+});
+
+test('calendar formulas reject missing fields and impossible dates without executing input', () => {
+  const ast=compileFormula('=DAY({{issueDate}})',[]);
+  assert.throws(()=>evaluateFormula(ast,[],{}),/#REF!/);
+  for (const issueDate of ['', '2023-02-29', '2026-04-31', '1+2', '2h 45m']) {
+    assert.throws(()=>evaluateFormula(ast,[],{issueDate}),/#VALUE!/);
+  }
+  assert.throws(()=>compileFormula('=DATEFORMAT({{issueDate}})',[]),/#FORMULA!/);
+  assert.throws(()=>compileFormula('=DAY({{issueDate}} + 2, 1)',[]),/#FORMULA!/);
+});
+
+test('summary functions ignore blanks and labels, include zero and accept nested expressions', () => {
+  for (const [input, expected] of [
+    ['=average(A1:B3, 0)', 3.6], ['=COUNT(B3:A1, 0)', 5],
+    ['=MIN(A1:B3)', 2], ['=MAX(A1:B3, Totals!A1)', 10],
+    ['=PRODUCT(A1:A3, MAX(B1:B3))', 51], ['=SUM(A3:B3)', 0],
+    ['=MIN(A3:B3)', 0], ['=MAX(A3:B3)', 0], ['=PRODUCT(A3:B3)', 0],
+  ]) assert.equal(calculate(input), expected, input);
+});
+
+test('math functions round decimal ties, signed values, digits and multiples', () => {
+  for (const [input, expected] of [
+    ['=ABS(-2)', 2], ['=INT(-1.2)', -2], ['=SQRT(POWER(3, 4))', 9],
+    ['=MOD(-7, 3)', 2], ['=ROUND(1.005, 2)', 1.01], ['=ROUND(-2.5)', -3],
+    ['=ROUND(125, -1)', 130], ['=ROUNDUP(-1.23, 1)', -1.3],
+    ['=ROUNDDOWN(-1.29, 1)', -1.2], ['=ROUNDUP(1.1 + 0.1, 1)', 1.2],
+    ['=FLOOR(-1.1, 0.25)', -1.25], ['=CEILING(-1.1)', -1],
+    ['=CEILING("2h 5m", 0.25)', 2.25], ['=ROUND(2.75 * 61.5, 2)', 169.13],
+  ]) assert.equal(calculate(input), expected, input);
+});
+
+test('duration functions use decimal hours, including elapsed times over a day', () => {
+  for (const [input, expected] of [
+    ['=dur2hours("2h 45m")', 2.75], ['=DUR2MINUTES("2:45h")', 165],
+    ['=DUR2MINUTES(2.75)', 165], ['=DUR2SECONDS("45m")', 2700],
+    ['=DUR2DAYS("36h")', 1.5], ['=MINUTES2DUR(165)', 2.75],
+    ['=HOUR(TIME(25, 45))', 25], ['=MINUTE(TIME(25, 45))', 45],
+    ['=DUR2MINUTES(TIME(9, 1) - TIME(9, 0))', 1],
+    ['=DUR2MINUTES(SUM("2:05", "1:45", "0:45", "0:20", "1:45"))', 400],
+  ]) assert.equal(calculate(input), expected, input);
+});
+
+test('nested calls preserve reference order, stable targets and old SUM projects', () => {
+  const {items, totals, tables} = setup();
+  items.rows[0].cells.ic0.value = '2h 45m';
+  const ast = putFormula(tables, totals, 1, 0, "=round(dur2minutes('John''s Items'!A1) / max(A1:A2), 1)");
+  items.columns.unshift({id:'extra'});
+  items.name = 'Work';
+  assert.equal(formatFormula(ast, tables, 't'), '=ROUND(DUR2MINUTES(Work!B1) / MAX(A1:A2), 1)');
+  assert.deepEqual(cellReferences(tables, totals, totals.rows[0], totals.columns[1]).map(ref => ref.label), ['Work!B1','A1:A2']);
+  assert.equal(evaluateCell(JSON.parse(JSON.stringify(tables)), 't', 'tr0', 'tc1'), 16.5);
+  totals.rows[0].cells.tc1.formula = {type:'sum', args:[{type:'number', value:7}]};
+  assert.equal(evaluateCell(tables, 't', 'tr0', 'tc1'), 7);
+});
+
+test('function calls check names and argument counts and propagate errors', () => {
+  for (const input of ['=SUM()', '=AVERAGE()', '=ABS(1,2)', '=POWER(2)', '=ROUND(1,2,3)',
+    '=Math.sqrt(4)', '=constructor(1)', '=DUR2MINUTES("2h 75m")']) {
+    assert.throws(() => calculate(input), /#FORMULA!/, input);
+  }
+  for (const input of ['=SQRT(-1)', '=POWER(10,400)', '=ROUND(2,1.5)', '=CEILING(5,0)', '=TIME(-1,30)']) {
+    assert.throws(() => calculate(input), /#NUM!/, input);
+  }
+  for (const input of ['=MOD(2,0)', '=AVERAGE(A3:B3)', '=COUNT(1/0)']) {
+    assert.throws(() => calculate(input), /#DIV\/0!/, input);
+  }
+  assert.throws(() => calculate('=DUR2HOURS(B3)'), /#VALUE!/);
+  assert.throws(() => calculate('=ABS(A1:A3)'), /#VALUE!/);
+  assert.throws(() => calculate('=COUNT(A1:C1)'), /#CYCLE!/);
+  const {items, tables} = setup();
+  items.rows[0].cells.ic2.formula = {type:'call', name:'constructor', args:[]};
+  assert.throws(() => evaluateCell(tables, 'i', 'ir0', 'ic2'), /#FORMULA!/);
+});
 
 test('highlights follow distinct references in written order across edits and ranges', () => {
   const {items, totals, tables} = setup();

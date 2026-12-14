@@ -1,9 +1,11 @@
 # XRechnung export (first supported profile)
 
 The exporter creates UBL 2.1 using the standard XRechnung 3.0 profile. It is
-deliberately separate from page layout. It uses the structured invoice data,
-not PDF text or arbitrary design tables. Reconcile what appears on the PDF
-with this data before sending anything. Keep the buyer reference and the
+separate from page layout. XML and signing use the template's original
+description and net columns above the subtotal. These links follow the
+table and column IDs through renames and insertions. New tables are free
+to supply inputs through cell references. Reconcile the visible document
+with the structured lines before sending. Keep the buyer reference and the
 electronic routing address separate; obtain both from your buyer.
 
 Supported: standard invoices (code 380) from a German seller to a German
@@ -22,10 +24,17 @@ discounts or allowances, mixed currencies, attachments or additional payment
 methods are represented. Do not model those cases as standard-rate invoices
 to make the application export them.
 
-Hourly rows export their duration in minutes (`MIN`) and the hourly rate with
-`BaseQuantity` 60, so a duration such as 2h 5m is not rounded to decimal hours
-before computing its net amount. Flat fees export as quantity 1 (`C62`). This
-uses the [UBL price base quantity](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-InvoiceLine/cac-Price/cbc-BaseQuantity/)
+The exporter reads the evaluated net cells. For the starter formula
+`=ROUND(B1 * Rates!C1, 2)`, it preserves the duration in minutes (`MIN`)
+and the hourly rate with `BaseQuantity` 60 when they reproduce the line
+amount. Other amounts export as one unit (`C62`) at the evaluated price.
+Existing quantity projects retain matching quantity and unit-price details.
+The starter VAT formula `=ROUND(C7 * 19%, 2)` supplies the tax percentage.
+A mismatch between the spreadsheet totals and the structured amounts
+blocks XML and signing. Deleting the linked table, columns or summary
+cells can prevent structured export. PDF and JSON remain independent.
+
+The hourly representation uses the [UBL price base quantity](https://docs.peppol.eu/poacc/billing/3.0/syntax/ubl-invoice/cac-InvoiceLine/cac-Price/cbc-BaseQuantity/)
 and the [line amount calculation](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/PEPPOL-EN16931-R120/).
 The hourly path has unit and browser coverage; the KoSIT results below refer
 to the existing fixtures, not a fresh validation of the hourly template.
