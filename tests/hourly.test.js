@@ -123,6 +123,16 @@ test('adding work before and after the first row expands adjacent spreadsheet su
   assert.equal(invoiceTotals(invoiceFromProject(project)).total,107.1);
 });
 
+test('XML follows linked columns after layout edits and ignores unrelated totals',()=>{
+  const {project,items}=setup();
+  const original=buildXRechnung(invoiceFromProject(project));
+  items.name='Work';
+  items.columns.reverse();
+  project.pages[0].frames.push(makeTable('Items',20,20,90,20,['Label','Total'],[['Total',12345]]));
+  const restored=readProject(JSON.stringify(project));
+  assert.equal(buildXRechnung(invoiceFromProject(restored)),original);
+});
+
 test('export checks the visible totals and respects edited net amounts and VAT formulas',()=>{
   const {project,items,tables}=setup();
   items.rows[0].cells[items.columns[2].id]={value:100};

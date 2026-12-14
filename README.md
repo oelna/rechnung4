@@ -84,10 +84,10 @@ origin; use one consistent URL. This server is only for local use.
   stylesheet requests per-page sizes. Browser/printer support for mixed media
   and borderless physical printing varies. Frames have fixed heights; a table
   does not automatically flow across pages. Always preview an invoice.
-- XRechnung and signing read the starter table's description and net
-  columns above the subtotal and check the visible totals. Keep these
-  cells in place for structured export. Other tables can supply inputs
-  through formulas. See [XRechnung profile and validation](docs/xrechnung.md).
+- Use **Export → XRechnung mapping** to connect invoice items and totals
+  to cells in any table. XML and signing share these references. The live
+  preview shows the line count, net, VAT and amount due. Linked totals
+  must agree with the calculated amounts. See the [mapping guide](docs/xrechnung.md).
 - In a Girocode, enter a literal amount or link the total with a formula
   such as `=Items!C9` in the sample or `=Items!C4` in a fresh invoice.
   Each field previews its resolved value beside the label. Focus a formula
@@ -99,7 +99,7 @@ origin; use one consistent URL. This server is only for local use.
   and `Invoice {{number}}`. The editor requires an IBAN and requires a BIC
   only for non-EEA IBANs. Verify the amount, recipient and IBAN in the
   payment app against the invoice before sending.
-- Open **Export → Signing keys** to generate an Ed25519 key, import a file,
+- Open **Signing** next to **Invoice data** to generate an Ed25519 key, import a file,
   paste a private key, or unlock an encrypted backup. **Show private key**
   reveals an unencrypted PKCS#8 PEM for copying. The key stays unlocked in
   the current tab until you lock it or reload. The editor excludes the
@@ -152,6 +152,7 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-signing.cjs` for key
 transfer and signature shortcodes with disposable keys and a mock clipboard.
 Run `CHROMIUM=/path/to/chromium node tests/browser-proof.cjs` with Poppler's
 `pdftotext` on your PATH to check offline verification from an actual PDF.
+Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom mappings across XML export and signing.
 For KoSIT use the steps in the XRechnung documentation. Do not assume tax/legal compliance beyond the
 documented test profile: German domestic EUR invoices, 7/19% VAT and bank
 transfer. No credit notes, reverse charge, VAT exemptions or foreign invoices

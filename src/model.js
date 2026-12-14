@@ -1,3 +1,4 @@
+import {validSource} from './mapping.js';
 import {addSummary, migrateTables} from './spreadsheet.js';
 import {compileFormula} from './formulas.js';
 export function id(){
@@ -131,7 +132,7 @@ export function readProject(text){
   const i=p.invoice;
   requireCondition(i&&typeof i==='object'&&i.currency==='EUR'&&Object.keys(invoiceFields).every(k=>typeof i[k]==='string'),'Invalid invoice data or unsupported currency.');
   for(const party of [i.seller,i.buyer])requireCondition(party&&Object.keys(partyFields).every(k=>typeof party[k]==='string'),'Invalid supplier or buyer data.');
-  if(p.exportSources!==undefined)requireCondition(Array.isArray(p.exportSources)&&p.exportSources.every(source=>typeof source?.tableId==='string'),'Invalid export sources.');
+  if(p.exportSources!==undefined)requireCondition(Array.isArray(p.exportSources)&&p.exportSources.every(validSource),'Invalid export sources.');
   migrateTables(p,id);
   return p;
 }

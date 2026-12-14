@@ -32,7 +32,7 @@ const {chromium} = require('playwright');
     assert.equal(await page.locator('.topbar .docbar').count(),1);
     assert.equal(await page.locator('.topbar .controlbar').count(),1);
     assert.equal(await page.locator('.brand,.wordmark').count(),0);
-    for(const width of [1440,980,800]){
+    for(const width of [1440,980,860,800,720,620]){
       await page.setViewportSize({width,height:1000});
       const topbar=await page.locator('.topbar').boundingBox(),canvas=await page.locator('#viewport').boundingBox();
       assert.equal(canvas.y,topbar.y+topbar.height);

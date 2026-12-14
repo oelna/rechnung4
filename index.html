@@ -24,10 +24,11 @@
     <nav aria-label="Project actions">
       <button id="library-open" type="button">Projects</button>
       <button id="invoice-open" type="button">Invoice data</button>
+      <button id="keys-open" type="button" aria-haspopup="dialog" aria-controls="key-dialog">Signing</button>
       <details class="menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div>
         <button id="export-json" type="button">Native project JSON</button>
+        <button id="mapping-open" type="button" aria-haspopup="dialog" aria-controls="mapping-dialog">XRechnung mapping</button>
         <button id="export-xml" type="button">XRechnung XML</button>
-        <button id="keys-open" type="button">Signing keys</button>
       </div></details>
     </nav>
     <div class="docbar">
@@ -65,7 +66,17 @@
   <footer class="statusbar"><div id="status" role="status">Ready</div><div id="metrics"></div><label>Zoom <select id="zoom"><option value=".55">55%</option><option value=".7" selected>70%</option><option value=".85">85%</option><option value="1">100%</option><option value="1.25">125%</option></select></label></footer>
   <dialog id="library"><header><h2>Projects</h2><button type="button" data-close>Close</button></header><p>Saved in this browser. Export JSON to move a project or keep a backup.</p><div id="project-list"></div><footer><button id="project-import" type="button">Import JSON</button><button id="project-new" type="button" class="primary">New invoice</button><input id="import-file" type="file" accept=".json,application/json" hidden></footer></dialog>
   <dialog id="invoice-dialog"><form id="invoice-form"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><p>These fields feed layout bindings and XRechnung. Enter amounts and formulas directly in table cells.</p><div id="invoice-fields"></div><footer><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
-  <dialog id="key-dialog"><header><h2>Signing keys</h2><button type="button" data-close>Close</button></header><div id="key-panel"></div></dialog>
+  <dialog id="key-dialog" aria-labelledby="signing-title"><header><h2 id="signing-title">Signing</h2><button type="button" data-close>Close</button></header><div id="key-panel"></div></dialog>
+  <dialog id="mapping-dialog" aria-labelledby="mapping-title">
+    <form id="mapping-form">
+      <header><h2 id="mapping-title">XRechnung mapping</h2><button type="button" data-close>Cancel</button></header>
+      <p>XML export and signing use the same items. Enter a cell or a range like <code>Items!A1:A6</code>. Match descriptions and net amounts in order, excluding headings and totals.</p>
+      <p id="mapping-tables"></p>
+      <div id="mapping-groups"></div>
+      <button id="mapping-add" type="button">Add item group</button>
+      <footer><span id="mapping-status" role="status"></span><button class="primary" type="submit">Apply mapping</button></footer>
+    </form>
+  </dialog>
   <dialog id="export-dialog"><header><h2>XRechnung export</h2><button type="button" data-close>Close</button></header><div id="export-result"></div></dialog>
   <noscript>Invoice Studio needs JavaScript to run.</noscript>
 </body>

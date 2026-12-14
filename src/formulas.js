@@ -147,7 +147,7 @@ function resolve(tables, ref) {
   return { table, x, y };
 }
 
-function bounds(tables, node) {
+export function referenceBounds(tables, node) {
   const from = resolve(tables, node.type === 'range' ? node.from : node);
   const to = node.type === 'range' ? resolve(tables, node.to) : from;
   if (from.table.id !== to.table.id) fail('#REF!', 'A range must be in one table');
@@ -219,7 +219,7 @@ export function formulaReferences(tables, expressions, localId) {
   const references = new Map();
   for (const expression of expressions) visitInputs(expression, node => {
     let area;
-    try { area = bounds(tables, node); }
+    try { area = referenceBounds(tables, node); }
     catch (error) {
       if (error.code !== '#REF!') throw error;
       return; // A deleted target must not hide the remaining references.
@@ -388,7 +388,7 @@ export function evaluateCell(tables, tableId, rowId, colId, invoice) {
     } finally { active.delete(key); }
   }
   function* range(node) {
-    const { table, left, right, top, bottom } = bounds(tables, node);
+    const { table, left, right, top, bottom } = referenceBounds(tables, node);
     for (let y = top; y <= bottom; y++) {
       for (let x = left; x <= right; x++) {
         yield cell(table.id, table.rows[y].id, table.columns[x].id);

@@ -20,7 +20,7 @@ applies in the editor, preview and print. Check the finished layout with your sc
 
 ### Moving a key
 
-Open **Export → Signing keys**. The unlocked key's public string uses
+Open **Signing** next to **Invoice data**. The unlocked key's public string uses
 unpadded base64url. Select **Show private key** to reveal the unencrypted
 Ed25519 PKCS#8 PEM. **Copy** includes both PEM headers. Paste it into the
 private key import field in the other tab and select **Use pasted key**.
@@ -55,7 +55,7 @@ private key shortcode.
 
 ### Preparing a PDF for verification
 
-1. Sign the invoice. Under **Export → Signing keys**, check **Signed payload**
+1. Sign the invoice. Under **Signing**, check **Signed payload**
    for any details you want to keep private. Compression provides no secrecy.
 2. Add a signature frame or place `{{signature.proof}}` in a text frame.
    Existing signature frames keep their previous output until you enable
@@ -63,7 +63,7 @@ private key shortcode.
    entire block, including the final period. Longer invoices can need more space.
 3. Print to a PDF with selectable text. Open the saved file and test copying
    the block into [verify.html](../verify.html). You can download this
-   standalone file from **Signing keys**. It works offline in a current
+   standalone file from **Signing**. It works offline in a current
    browser with Web Crypto Ed25519 and gzip support.
 4. Give recipients the verifier or a trusted location to obtain it. Publish
    the signing public key through an independent, trusted channel. Keep old

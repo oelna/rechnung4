@@ -39,9 +39,12 @@ export function addSummary(table, source, id) {
 export function defaultAmount(project) {
   const sources = project.exportSources || [];
   if (!sources.length) return null;
-  const totals = sources.map(s => s.total && {type:'ref', tableId:s.tableId, rowId:s.total, colId:s.amount});
+  const total = s => s.refs ? s.refs.total : s.total && {type:'ref', tableId:s.tableId, rowId:s.total, colId:s.amount};
+  const combined = sources.find(s=>s.invoiceWide && total(s));
+  if (combined) return total(combined);
+  const totals = sources.map(total);
   if (totals.every(Boolean)) return totals.length === 1 ? totals[0] : sum(...totals);
-  return project.legacyAmount ?? null;
+  return sources.some(s=>s.refs) ? null : project.legacyAmount ?? null;
 }
 
 // Keep references in text stable while retaining editable, human-readable source.

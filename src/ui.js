@@ -1,3 +1,4 @@
+import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
 import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
 import {loadProjects,saveProjects,importProject,download} from './storage.js';
@@ -715,6 +716,7 @@ function renderKeyDialog(){
           }catch(error){report(error.message);}
         },{disabled:!pair})),backupInput),
     el('fieldset',{},el('legend',{},'Invoice signature'),
+      btn('XRechnung mapping',()=>{$('#key-dialog').close();openMapping();}),
       el('p',{},signed?'Verified against the current invoice data.':project.signature?'This signature needs verification or re-signing.':'This invoice is unsigned.'),
       signed?readout('Invoice public key',project.signature.publicKey):null,
       signed?readout('Signature value',project.signature.signature):null,
@@ -728,6 +730,90 @@ function renderKeyDialog(){
         catch(error){report(error.message);}
       },{class:'primary',disabled:!pair}))));
 }
+function openMapping(){
+  const tables=tableFrames(project),dialog=$('#mapping-dialog'),form=$('#mapping-form');
+  const groups=$('#mapping-groups'),notice=$('#mapping-status');
+  groups.replaceChildren();
+  $('#mapping-tables').textContent='Tables · '+(tables.map(table=>{
+    const ref={type:'ref',tableId:table.id,rowId:table.rows[0]?.id,colId:table.columns[0]?.id};
+    return formatFormula(ref,tables).slice(1)+' ('+table.rows.length+(table.rows.length===1?' row)':' rows)');
+  }).join('   ·   ')||'Add a table to your layout first.');
+  const originals=new WeakMap();
+  function preview(){
+    notice.classList.remove('bad');
+    try{
+      const sources=[...groups.children].map((group,i)=>{
+        const fields=[...group.querySelectorAll('input[name]')];
+        const values=Object.fromEntries(fields.map(field=>[field.name,field.value.trim()]));
+        try{
+          const source=compileMapping(values,tables);
+          // Keep the starter table's open-ended mapping when nothing changed.
+          const result=originals.has(group)&&fields.every(f=>f.value===f.defaultValue)?originals.get(group):source;
+          return {...result,invoiceWide:groups.children.length>1&&$('input[type=checkbox]',group).checked};
+        }catch(error){throw Error('Group '+(i+1)+' · '+error.message);}
+      });
+      const invoice=invoiceFromProject({...project,exportSources:sources});
+      const {net,vat,total}=invoiceTotals(invoice);
+      notice.textContent=invoice.lines.length+(invoice.lines.length===1?' item':' items')+' · Net '+euro(net)+' · VAT '+euro(vat)+' · Due '+euro(total);
+      return sources;
+    }catch(error){
+      notice.classList.add('bad');
+      notice.textContent=error.message;
+    }
+  }
+  function renumber(){
+    [...groups.children].forEach((group,i)=>{
+      $('legend',group).textContent='Item group '+(i+1);
+      $('.danger',group).hidden=groups.children.length===1;
+      $('.field-inline',group).hidden=groups.children.length===1;
+    });
+  }
+  function addGroup(source){
+    const values=source?mappingValues(source,tables):{};
+    const field=(key,placeholder)=>{
+      const input=el('input',{name:key,placeholder,autocomplete:'off',spellcheck:'false',maxlength:2000});
+      input.defaultValue=values[key]||'';
+      return ctrl(itemFields[key]||totalFields[key],input);
+    };
+    const advanced=el('details',{},el('summary',{},'Quantity, price and unit references'),
+      el('p',{},'For quantity-based items, clear durations and hourly rate and set both quantities and prices. Prices and unit codes can each use a shared cell.'),
+      cols(field('quantity','Work!B1:B6'),field('unitPrice','Work!C1:C6')),field('unitCode','Optional, defaults to C62'));
+    advanced.open=Boolean(values.quantity||values.unitPrice||values.unitCode);
+    const group=el('fieldset',{},el('legend',{}),
+      cols(field('description','Items!A1:A6'),field('amount','Items!C1:C6')),
+      cols(field('duration','Optional'),field('hourlyRate','Auto from net formula')),
+      field('taxColumn','Auto · 19% fallback'),
+      el('p',{},'Enter 7 or 19, a rate cell or a range. Leave blank to use the subtotal × rate formula in the VAT cell, otherwise 19%.'),
+      advanced,
+      el('h3',{},'Check totals against cells'),
+      el('p',{},'Optional. Each linked cell must match the calculated amount. Leave blank to calculate from the items.'),
+      el('div',{class:'totals'},...Object.keys(totalFields).map(key=>field(key,'Calculated'))),
+      el('label',{class:'field-inline'},el('input',{type:'checkbox',checked:Boolean(source?.invoiceWide)}),'These totals cover all item groups'),
+      row(btn('Clear references',()=>{
+        group.querySelectorAll('input[name]').forEach(field=>{field.value='';});
+        preview();
+        $('input',group).focus();
+      }),btn('Remove group',()=>{group.remove();renumber();preview();},{class:'danger'})));
+    if(source)originals.set(group,source);
+    groups.append(group);renumber();
+  }
+  if(project.exportSources?.length)project.exportSources.forEach(addGroup);
+  else addGroup();
+  $('#mapping-add').onclick=()=>{addGroup();preview();groups.lastChild.querySelector('input').focus();};
+  form.oninput=preview;
+  form.onsubmit=event=>{
+    event.preventDefault();
+    const sources=preview();
+    if(!sources)return;
+    project.exportSources=sources;
+    dialog.close();
+    change('Updated XRechnung and signing references');
+  };
+  dialog.onclose=()=>{groups.replaceChildren();form.oninput=form.onsubmit=$('#mapping-add').onclick=null;};
+  preview();
+  dialog.showModal();
+}
+
 async function exportXml(){
   const dialog=$('#export-dialog'),box=$('#export-result');
   try{
@@ -736,7 +822,7 @@ async function exportXml(){
     const errors=xml.validateInvoice(inv);
     if(errors.length){box.replaceChildren(el('p',{},'Correct these invoice fields before exporting:'),el('ul',{},...errors.map(e=>el('li',{},e))),row(btn('Open invoice data',()=>{dialog.close();openInvoice();})));dialog.showModal();return;}
     download(safeName()+'.xml',xml.buildXRechnung(inv),'application/xml');status('XRechnung XML downloaded');
-  }catch(e){box.replaceChildren(el('p',{},e.message));dialog.showModal();}
+  }catch(e){box.replaceChildren(el('p',{},e.message),btn('XRechnung mapping',()=>{dialog.close();openMapping();}));dialog.showModal();}
 }
 
 $('#project-name').addEventListener('change',e=>{project.name=e.target.value.trim()||'Untitled invoice';change();});
@@ -765,6 +851,7 @@ $('#import-file').addEventListener('change',async e=>{
   }catch(err){alert(err.message);}finally{e.target.value='';}
 });
 $('#export-json').addEventListener('click',()=>{download(safeName()+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
+$('#mapping-open').addEventListener('click',openMapping);
 $('#export-xml').addEventListener('click',exportXml);
 $('#keys-open').addEventListener('click',openKeys);
 $('#preview').addEventListener('click',()=>setPreview(!preview));

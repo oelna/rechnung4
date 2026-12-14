@@ -1,12 +1,56 @@
 # XRechnung export (first supported profile)
 
 The exporter creates UBL 2.1 using the standard XRechnung 3.0 profile. It is
-separate from page layout. XML and signing use the template's original
-description and net columns above the subtotal. These links follow the
-table and column IDs through renames and insertions. New tables are free
-to supply inputs through cell references. Reconcile the visible document
-with the structured lines before sending. Keep the buyer reference and the
-electronic routing address separate; obtain both from your buyer.
+separate from page layout. Open **Export → XRechnung mapping** or choose
+**XRechnung mapping** in **Signing**. Both use the same project settings.
+
+### Mapping invoice data
+
+1. Start with the existing links or select **Clear references**. Enter a
+   table name and address, with or without a leading `=`. Put table names
+   containing spaces in single quotes, as in `'Design work'!A2:A5`.
+2. Map descriptions and net amounts to equal-length ranges. They may
+   come from different tables. Each range covers one column or one row.
+   Cells pair in order from top to bottom or left to right. A single cell
+   maps one item. Put calculations in cells and link the results.
+3. For hourly work, map durations and optionally a shared hourly rate or
+   a range of rates. Blank durations allow flat fees. Without a rate link
+   the exporter recognizes the multiplication in the starter formula.
+   For quantity-based items, expand **Quantity, price and unit references**.
+   Unit prices and codes can each be a shared cell or a range.
+4. Set VAT to 7 or 19, reference a shared rate cell, or supply a rate per
+   item. Leave it blank to read the multiplier in the linked VAT formula
+   when it multiplies the linked subtotal. The fallback is 19%.
+5. Optionally reference one cell each for subtotal, VAT and total due,
+   for example `Summary!B1`, `Summary!B2` and `Summary!B3`. Each must agree
+   with the calculated amount. Empty fields use the calculated totals.
+6. Use **Add item group** for additional tables or disconnected ranges.
+   By default each group's totals check just that group. Select **These
+   totals cover all item groups** for a combined invoice summary. Check
+   the preview and choose **Apply mapping**. Changes to the signed values
+   require a new signature.
+
+The project stores links in `exportSources` using table, row and column IDs.
+They follow renames and include cells inserted between range endpoints.
+After adding work outside a custom range, extend the range in the panel.
+If you delete an endpoint, repair the reference before signing or exporting.
+Unedited starter mappings continue to include all rows above the subtotal.
+
+### Which amounts go into the XML?
+
+The sample uses these addresses.
+
+| Sample cells | Role in export | XML output |
+| --- | --- | --- |
+| `Items!A1:A6` and `Items!C1:C6` | Description and net amount per item | Line name and line `LineExtensionAmount` |
+| `Items!C7` | Check the sum of the line amounts | `LineExtensionAmount` and `TaxExclusiveAmount` of 420.00 |
+| `Items!C8` | Check VAT calculated per rate | Invoice `TaxAmount` of 79.80 |
+| `Items!C9` | Check net plus VAT | `TaxInclusiveAmount` and `PayableAmount` of 499.80 |
+
+Unlinked totals in other tables or text frames are outside these checks.
+Compare the visible document with the preview before sending.
+
+### Supported invoice data
 
 Supported: standard invoices (code 380) from a German seller to a German
 buyer, EUR, ordinary positive VAT rates of 7% and 19%, and SEPA credit
