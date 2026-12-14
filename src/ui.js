@@ -178,17 +178,27 @@ function drawStructure(){
     button.append(el('span',{},f.name));return button;
   }));
 }
+// Only verified, public signature fields enter the display context. The
+// underlying invoice used for signing and export never refers to its own stamp.
+function displayFields(){
+  const record=signatureStatus==='valid'?project.signature:null;
+  const printable=printableSignatures.get(record);
+  return {...project.invoice,signature:{
+    algo:record?.algorithm??'',publicKey:record?.publicKey??'',value:record?.signature??'',
+    payload:record?.payload??'',payloadCompressed:printable?.payloadCompressed??'',proof:printable?.proof??''
+  }};
+}
 function expressionValue(text,tables,expressions){
   try{
     const ast=expressions?.[text]||compileFormula(text,tables);
-    const value=evaluateFormula(ast,tables,project.invoice);
+    const value=evaluateFormula(ast,tables,displayFields());
     return typeof value==='number'&&!/\b(DAY|MONTH|YEAR)\s*\(/i.test(text)?money(value):String(value);
   }catch(error){return error.code||'#VALUE!';}
 }
 function resolveTemplate(text,expressions){
   return text.replace(/\{\{\s*([\w.]+|=(?:[^{}]|\{\{[^{}]+\}\})+)\s*\}\}/g,(_,key)=>{
     if(key.startsWith('='))return expressionValue(key,tableFrames(project),expressions);
-    return invoiceField(project.invoice,key)??'';
+    return invoiceField(displayFields(),key)??'';
   });
 }
 function renderText(frame,p,tables){
@@ -215,7 +225,7 @@ function renderText(frame,p,tables){
 }
 function cellText(table,r,c,tables){
   try{
-    const raw=evaluateCell(tables,table.id,r.id,c.id,project.invoice);
+    const raw=evaluateCell(tables,table.id,r.id,c.id,displayFields());
     const value=typeof raw==='string'?resolveTemplate(raw,r.cells[c.id].expressions):raw;
     if(value==='')return '';
     if(c.format==='currency'){
@@ -314,9 +324,9 @@ function displayBinding(binding,tables){
   return binding||'';
 }
 function resolveBinding(binding,fallback,tables){
-  if(binding?.ast)return evaluateFormula(binding.ast,tables,project.invoice);
+  if(binding?.ast)return evaluateFormula(binding.ast,tables,displayFields());
   const text=(binding?.value??binding??'').trim()||fallback;
-  if(text.startsWith('='))return evaluateFormula(compileFormula(text,tables),tables,project.invoice);
+  if(text.startsWith('='))return evaluateFormula(compileFormula(text,tables),tables,displayFields());
   return resolveTemplate(text,binding?.expressions);
 }
 function qrControls(frame,example){
@@ -343,6 +353,7 @@ function qrControls(frame,example){
       hint.title=value;
       if(field===document.activeElement)paintReferences(references);
     }
+    field.addEventListener('signaturechange',refresh);
     field.addEventListener('focus',refresh);
     field.addEventListener('input',refresh);
     field.addEventListener('blur',()=>paintReferences([]));
@@ -387,10 +398,14 @@ function renderQR(frame,p,tables){
   }catch(e){node.append(el('p',{class:'error','data-print-hide':true},e.message));}
   return node;
 }
-function renderSignature(){
+function renderSignature(frame){
   const s=project.signature;
-  const node=el('div',{class:'frame-content signature'});
-  if(s&&signatureStatus==='valid')node.append('Ed25519 ',s.signature,el('br'), 'Public key ',s.publicKey);
+  const node=el('div',{class:'frame-content signature'+(frame.includeProof?' with-proof':'')});
+  if(s&&signatureStatus==='valid'&&frame.includeProof){
+    const proof=printableSignatures.get(s)?.proof;
+    node.append(proof||el('p',{class:'error','data-print-hide':true},'Use a browser with gzip support to print the verification block.'));
+  }
+  else if(s&&signatureStatus==='valid')node.append(s.algorithm,' ',s.signature,el('br'), 'Public key ',s.publicKey);
   else node.append(el('p',{class:'error','data-print-hide':true},s?'Signature needs verification or re-signing.':'No signature. Use Properties to sign.'));
   return node;
 }
@@ -537,10 +552,9 @@ function drawProperties(){
   if(f.type==='girocode')target.append(qrControls(f,example));
   if(f.type==='signature')target.append(group('Document signature',
     el('p',{},keys?'A signing key is unlocked in this tab.':'No key unlocked. Open Signing keys to create or import one.'),
-    el('p',{},'This is a document integrity signature, not a certified German fiscal TSE. The verifier must know which public key to trust.'),
-    row(btn('Signing keys',openKeys),btn('Sign invoice',async()=>{
-      try{const inv=signedInvoice();if(!inv.lines.length)throw Error('Add invoice items before signing.');project.signature=await signing.signInvoice(inv,keys);signatureStatus='valid';change('Signed current invoice data');}catch(e){status(e.message,true);}
-    },{disabled:!keys}),btn('Verify',async()=>{await checkSignature();status(signatureStatus==='valid'?'Signature matches this invoice.':'Signature is missing or does not match.',signatureStatus!=='valid');},{disabled:!project.signature}))));
+    check('Include signed data for verification',Boolean(f.includeProof),v=>{f.includeProof=v;change();}),
+    el('p',{},'Anyone can read the included data. Recipients can paste the entire IS1 block into the ',verifierLink(),'. Share your public key separately.'),
+    row(btn('Signing keys',openKeys),btn('Sign invoice',()=>signCurrentInvoice().catch(e=>status(e.message,true)),{disabled:!keys}),btn('Verify',async()=>{await checkSignature();status(signatureStatus==='valid'?'Signature matches this invoice.':'Signature is missing or does not match.',signatureStatus!=='valid');},{disabled:!project.signature}))));
 }
 function resizePage(width,height){
   if(!(width>=50&&height>=50&&width<=1000&&height<=1000))return status('Page dimensions must be 50–1,000 mm.',true);
@@ -574,42 +588,145 @@ function signedInvoice(){
   const inv=serial(),t=invoiceTotals(inv);
   return {...inv,totals:{net:t.net,tax:t.vat,gross:t.total,due:t.total}};
 }
+const printableSignatures=new WeakMap();
+async function prepareProof(record){
+  if(printableSignatures.has(record))return;
+  // An unavailable compressor should never invalidate an existing signature.
+  try{printableSignatures.set(record,await signing.printableSignature(record));}
+  catch{status('Could not prepare the verification block. Use a browser with gzip support.',true);}
+}
+const verifierLink=()=>el('a',{href:'verify.html',target:'_blank',rel:'noopener'},'offline verifier');
 let verificationRound=0;
+async function signCurrentInvoice(){
+  const target=project,pair=keys;
+  const record=await signing.signInvoice(signedInvoice(),pair);
+  await prepareProof(record);
+  if(project!==target||keys!==pair||record.payload!==signing.canonicalInvoicePayload(signedInvoice()))
+    throw Error('Invoice or key changed during signing. Sign again.');
+  verificationRound++;
+  project.signature=record;
+  signatureStatus='valid';
+  persist('Signed current invoice data');
+  draw();
+}
 async function checkSignature(){
   const n=++verificationRound,p=project,signature=p.signature;
   let result='';
-  if(signature&&signing){try{result=await signing.verifyInvoice(signedInvoice(),signature)?'valid':'invalid';}catch{result='invalid';}}
+  if(signature&&signing){
+    try{
+      result=await signing.verifyInvoice(signedInvoice(),signature)?'valid':'invalid';
+      if(result==='valid')await prepareProof(signature);
+    }catch{result='invalid';}
+  }
   if(n!==verificationRound||p!==project)return;
   signatureStatus=result;drawCanvas();
+  if(selected?.type==='girocode')$('#properties').querySelectorAll('input[id^="qr-"]').forEach(field=>field.dispatchEvent(new Event('signaturechange')));
 }
-function openKeys(){if(!signing)return status('Signing module is not ready.',true);renderKeyDialog();$('#key-dialog').showModal();}
+function openKeys(){
+  if(!signing)return status('Signing module is not ready.',true);
+  renderKeyDialog();
+  $('#key-dialog').showModal();
+}
+$('#key-dialog').addEventListener('close',()=>$('#key-panel').replaceChildren());
+
 function renderKeyDialog(){
-  const panel=$('#key-panel');
+  const panel=$('#key-panel'), pair=keys;
+  const notice=el('p',{role:'status'},pair?'A key is unlocked in this tab. It is not stored in your project.':'No key is unlocked.');
+  const current=()=>notice.isConnected&&$('#key-dialog').open;
+  const report=message=>{notice.textContent=message;};
   const pass=el('input',{type:'password',id:'key-password',autocomplete:'new-password'});
-  const notice=el('p',{},keys?'A key is unlocked in this tab. It is not stored in your project.':'No key is unlocked.');
-  const report=t=>{notice.textContent=t;};
-  const getBackup=async file=>{if(file.size>100_000)throw Error('Signing key file is too large.');return JSON.parse(await file.text());};
-  const backupInput=el('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:async e=>{
-    if(!e.target.files[0])return;
-    if(!pass.value)return report('Enter the backup passphrase before choosing your file.');
-    try{const b=await getBackup(e.target.files[0]);keys=await signing.unlockSigningKey(b,pass.value);renderKeyDialog();drawProperties();}
-    catch(error){report(error.message);}
-  }});
-  const pemInput=el('input',{type:'file',accept:'.pem,.key,text/plain',hidden:true,onchange:async e=>{
-    const file=e.target.files[0];if(!file)return;
-    try{if(file.size>100_000)throw Error('Key file is too large.');keys=await signing.importSigningKey(await file.text());renderKeyDialog();drawProperties();}
-    catch(error){report(error.message);}
-  }});
-  panel.replaceChildren(el('p',{},'Ed25519 signatures prove that invoice data match what a trusted key signed. This is not a certified TSE, a PDF signature, or an identity certificate.'),
-    notice,ctrl('Passphrase for encrypted backup',pass),
-    row(btn('Generate new key',async()=>{if(keys&&!confirm('Replace the unlocked key in this tab? Keep your encrypted backup.'))return;
-      try{keys=await signing.generateSigningKey();renderKeyDialog();drawProperties();}catch(e){report(e.message);}
-    }),btn('Import Ed25519 PEM',()=>pemInput.click()),btn('Unlock backup',()=>{if(!pass.value)return report('Enter the passphrase first.');backupInput.click();})),
-    row(btn('Export encrypted backup',async()=>{
-      try{const keyBackup=await signing.encryptSigningKey(keys,pass.value);download('invoice-signing-key.encrypted.json',JSON.stringify(keyBackup,null,2),'application/json');report('Encrypted backup downloaded. Keep it separate from invoice projects.');pass.value='';}
-      catch(e){report(e.message);}
-    },{disabled:!keys}),btn('Lock key',()=>{keys=null;renderKeyDialog();drawProperties();},{disabled:!keys})),
-    backupInput,pemInput);
+  const paste=el('input',{type:'password',id:'key-paste',autocomplete:'off',spellcheck:'false',maxlength:4096,placeholder:'-----BEGIN PRIVATE KEY-----…'});
+  const activeKey=el('div',{});
+  const revealed=el('div',{});
+  const readout=(label,value,multiline=false)=>{
+    const attrs={value,readonly:true,spellcheck:'false',autocomplete:'off','aria-label':label};
+    const field=multiline?el('textarea',{...attrs,rows:3}):el('input',attrs);
+    const copy=btn('Copy',async()=>{
+      try{await navigator.clipboard.writeText(field.value);report(label+' copied to the clipboard.');}
+      catch{field.focus();field.select();report('Copy the selected text with your keyboard.');}
+    },{'aria-label':'Copy '+label.toLowerCase()});
+    return el('div',{class:'key-readout'},ctrl(label,field),copy);
+  };
+  if(pair){
+    const publicBox=el('div',{});
+    const reveal=check('Show private key',false,async enabled=>{
+      revealed.replaceChildren();
+      if(!enabled)return;
+      try{
+        const pem=await signing.privateSigningKey(pair);
+        if(current()&&$('input',reveal).checked)revealed.replaceChildren(
+          readout('Private key',pem,true),
+          el('p',{},'This is an unencrypted PKCS#8 PEM. Anyone with a copy can sign with this key.'));
+      }catch(error){$('input',reveal).checked=false;report(error.message);}
+    });
+    activeKey.append(publicBox,reveal,revealed);
+    signing.publicSigningKey(pair).then(value=>{
+      if(current())publicBox.replaceChildren(readout('Public key',value));
+    }).catch(error=>report(error.message));
+  }
+
+  async function replaceKey(load){
+    try{
+      const next=await load();
+      if(!current()||keys!==pair)return;
+      if(pair&&!confirm('Replace the unlocked key in this tab? Save a backup first. You will lose access to the current key unless you have a copy.'))return;
+      keys=next;
+      renderKeyDialog();drawProperties();
+    }catch(error){report(error.message);}
+  }
+  function fileInput(accept,load){
+    return el('input',{type:'file',accept,hidden:true,onchange:e=>{
+      const file=e.target.files[0];
+      e.target.value='';
+      if(!file)return;
+      if(file.size>100_000)return report('Signing key file is too large.');
+      replaceKey(async()=>load(await file.text()));
+    }});
+  }
+  const pemInput=fileInput('.pem,.key,text/plain',text=>signing.importSigningKey(text));
+  const backupInput=fileInput('.json,application/json',text=>{
+    let backup;
+    try{backup=JSON.parse(text);}catch{throw Error('Choose an encrypted signing key backup in JSON format.');}
+    return signing.unlockSigningKey(backup,pass.value);
+  });
+  const importPasted=()=>{
+    const pem=paste.value;
+    paste.value='';
+    replaceKey(()=>signing.importSigningKey(pem));
+  };
+  paste.addEventListener('keydown',e=>{if(e.key==='Enter')importPasted();});
+  const signed=signatureStatus==='valid';
+  panel.replaceChildren(
+    notice,activeKey,
+    row(btn('Generate new key',()=>replaceKey(()=>signing.generateSigningKey())),
+      btn('Lock key',()=>{keys=null;renderKeyDialog();drawProperties();},{disabled:!pair})),
+    el('fieldset',{},el('legend',{},'Import Ed25519 private key'),
+      ctrl('Paste an unencrypted PKCS#8 PEM',paste),
+      row(btn('Use pasted key',importPasted),btn('Import Ed25519 PEM',()=>pemInput.click())),pemInput),
+    el('fieldset',{},el('legend',{},'Encrypted backup'),
+      ctrl('Passphrase for encrypted backup',pass),
+      row(btn('Unlock backup',()=>{if(!pass.value)return report('Enter the passphrase first.');backupInput.click();}),
+        btn('Export encrypted backup',async()=>{
+          try{
+            const backup=await signing.encryptSigningKey(pair,pass.value);
+            if(!current())return;
+            download('invoice-signing-key.encrypted.json',JSON.stringify(backup,null,2),'application/json');
+            report('Encrypted backup downloaded. Keep it separate from invoice projects.');pass.value='';
+          }catch(error){report(error.message);}
+        },{disabled:!pair})),backupInput),
+    el('fieldset',{},el('legend',{},'Invoice signature'),
+      el('p',{},signed?'Verified against the current invoice data.':project.signature?'This signature needs verification or re-signing.':'This invoice is unsigned.'),
+      signed?readout('Invoice public key',project.signature.publicKey):null,
+      signed?readout('Signature value',project.signature.signature):null,
+      signed?readout('Signed payload',project.signature.payload,true):null,
+      signed&&printableSignatures.has(project.signature)?readout('Verification block',printableSignatures.get(project.signature).proof,true):null,
+      row(...['algo','publicKey','value','payload','payloadCompressed','proof'].map(name=>el('code',{class:'field-shortcode'},'{{signature.'+name+'}}'))),
+      el('p',{},'Use {{signature.proof}} or a signature frame to print the complete verification block. It contains readable invoice data. Signing covers that data only.'),
+      el('p',{},'Open the ',verifierLink(),' or ',el('a',{href:'verify.html',download:'verify.html'},'download it for recipients'),'. Share the public key through a trusted channel.'),
+      row(btn('Sign invoice',async()=>{
+        try{await signCurrentInvoice();if(current())renderKeyDialog();}
+        catch(error){report(error.message);}
+      },{class:'primary',disabled:!pair}))));
 }
 async function exportXml(){
   const dialog=$('#export-dialog'),box=$('#export-result');
@@ -653,11 +770,16 @@ $('#keys-open').addEventListener('click',openKeys);
 $('#preview').addEventListener('click',()=>setPreview(!preview));
 $('#print').addEventListener('click',async()=>{
   if(project.signature)await checkSignature();
-  const clipped=project.pages.flatMap(p=>p.frames).filter(f=>{
+  const frames=project.pages.flatMap(p=>p.frames);
+  const needsProof=f=>f.type==='signature'&&f.includeProof||f.type==='text'&&/\{\{\s*signature\.proof\s*\}\}/.test(f.text);
+  if(frames.some(needsProof)&&(signatureStatus!=='valid'||!printableSignatures.has(project.signature))&&
+    !confirm('The PDF will have no verification block. Print anyway?'))return;
+  const clipped=frames.filter(f=>{
     const content=document.querySelector('[data-frame="'+f.id+'"] > .frame-content');
-    return content&&content.scrollHeight>content.clientHeight+1;
+    return content&&(content.scrollHeight>content.clientHeight+1||content.scrollWidth>content.clientWidth+1);
   });
-  if(clipped.length&&!confirm('Some frames may clip content: '+clipped.map(f=>f.name).join(', ')+'. Print anyway?'))return;
+  const warning=clipped.some(needsProof)?' A clipped verification block cannot be verified.':'';
+  if(clipped.length&&!confirm('Some frames may clip content: '+clipped.map(f=>f.name).join(', ')+'.'+warning+' Print anyway?'))return;
   preparePrintTitle();
   try{window.print();}catch(error){restorePrintTitle();throw error;}
 });

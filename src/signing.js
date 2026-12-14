@@ -9,7 +9,19 @@ function subtle() {
 }
 
 function encode(bytes) {
-  return globalThis.btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const data = new Uint8Array(bytes);
+  let binary = '';
+  for (let i = 0; i < data.length; i += 32768)
+    binary += String.fromCharCode(...data.subarray(i, i + 32768));
+  return globalThis.btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// Transport the original signed bytes. Never rebuild them from the current template.
+export async function printableSignature(record) {
+  const stream = new Blob([encoder.encode(record.payload)]).stream().pipeThrough(new CompressionStream('gzip'));
+  const payloadCompressed = encode(await new Response(stream).arrayBuffer());
+  const proof = ['IS1', record.algorithm, record.publicKey, record.signature, payloadCompressed, ''].join('.');
+  return { payloadCompressed, proof };
 }
 
 function decode(value, length) {
@@ -94,12 +106,21 @@ async function pairFromPrivate(privateKey) {
 }
 
 export async function importSigningKey(pem) {
-  const match = /^-----BEGIN PRIVATE KEY-----\s+([A-Za-z0-9+/=\s]+)\s+-----END PRIVATE KEY-----$/.exec(text(pem));
+  // Browsers remove line breaks when pasting PEM into a password input.
+  const match = /^-----BEGIN PRIVATE KEY-----([A-Za-z0-9+/=\s]+)-----END PRIVATE KEY-----$/.exec(text(pem));
   if (!match) throw new Error('Import an Ed25519 private key in unencrypted PKCS#8 PEM format.');
   const bytes = Uint8Array.from(globalThis.atob(match[1].replace(/\s/g, '')), c => c.charCodeAt(0));
   try {
     const privateKey = await subtle().importKey('pkcs8', bytes, algorithm, true, ['sign']);
     return await pairFromPrivate(privateKey);
+  } finally { bytes.fill(0); }
+}
+
+export async function privateSigningKey(pair) {
+  const bytes = new Uint8Array(await subtle().exportKey('pkcs8', pair.privateKey));
+  try {
+    const body = globalThis.btoa(String.fromCharCode(...bytes)).match(/.{1,64}/g).join('\n');
+    return '-----BEGIN PRIVATE KEY-----\n' + body + '\n-----END PRIVATE KEY-----';
   } finally { bytes.fill(0); }
 }
 

@@ -99,11 +99,23 @@ origin; use one consistent URL. This server is only for local use.
   and `Invoice {{number}}`. The editor requires an IBAN and requires a BIC
   only for non-EEA IBANs. Verify the amount, recipient and IBAN in the
   payment app against the invoice before sending.
-- Signing generates/imports Ed25519 keys and can export an encrypted backup.
-  Private keys are only unlocked for the current tab and never included in
-  project exports. Print the signature/public key by placing a signature
-  frame. It authenticates a versioned subset of invoice data, not the PDF, XML,
-  layout, or a signer’s identity. **This is not a certified TSE.**
+- Open **Export → Signing keys** to generate an Ed25519 key, import a file,
+  paste a private key, or unlock an encrypted backup. **Show private key**
+  reveals an unencrypted PKCS#8 PEM for copying. The key stays unlocked in
+  the current tab until you lock it or reload. The editor excludes the
+  private key from projects.
+- Click **Sign invoice** in that dialog or use a signature frame. Place
+  `{{signature.proof}}` in a text frame to let recipients copy a complete
+  verification block from the PDF into the [offline verifier](verify.html).
+  New signature frames include the block by default. For older frames,
+  enable **Include signed data for verification** and resize to fit.
+  The block contains readable invoice data. Share your public key separately.
+  You can also use
+  `{{signature.algo}}`, `{{signature.publicKey}}` and `{{signature.value}}`
+  in your own layout. They appear only for a verified signature and remain
+  available after locking the key. The signature covers selected invoice
+  data. It does not certify the PDF, XML, layout or signer’s identity.
+  **This is not a certified TSE.**
   See [payment and signing](docs/payment-signing.md).
 
 ## Code map
@@ -136,6 +148,10 @@ have Playwright installed where Node can resolve it, and run
 to test startup and JSON importing without the secure-context UUID API.
 Run `CHROMIUM=/path/to/chromium node tests/browser-hourly.cjs` for the hourly
 template, rate and duration editing, flat fees, totals and saved projects.
+Run `CHROMIUM=/path/to/chromium node tests/browser-signing.cjs` for key
+transfer and signature shortcodes with disposable keys and a mock clipboard.
+Run `CHROMIUM=/path/to/chromium node tests/browser-proof.cjs` with Poppler's
+`pdftotext` on your PATH to check offline verification from an actual PDF.
 For KoSIT use the steps in the XRechnung documentation. Do not assume tax/legal compliance beyond the
 documented test profile: German domestic EUR invoices, 7/19% VAT and bank
 transfer. No credit notes, reverse charge, VAT exemptions or foreign invoices

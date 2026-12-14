@@ -1,6 +1,6 @@
 export const clamp=(n,lo,hi)=>Math.min(Math.max(n,lo),hi);
 export function constrain(page,rect){
-  const w=clamp(rect.w,Math.min(12,page.width),page.width),h=clamp(rect.h,Math.min(8,page.height),page.height);
+  const w=clamp(rect.w,Math.min(12,page.width),page.width),h=clamp(rect.h,Math.min(rect.type==='text'?1:8,page.height),page.height);
   return {x:clamp(rect.x,0,page.width-w),y:clamp(rect.y,0,page.height-h),w,h};
 }
 export function bindFrameDrag(element,frame,page,enabled,onChange) {
@@ -10,7 +10,7 @@ export function bindFrameDrag(element,frame,page,enabled,onChange) {
     event.preventDefault();
     const sheet=element.closest('.sheet').getBoundingClientRect();
     const scale=page.width/sheet.width;
-    const origin={x:frame.x,y:frame.y,w:frame.w,h:frame.h};
+    const origin={type:frame.type,x:frame.x,y:frame.y,w:frame.w,h:frame.h};
     const startX=event.clientX,startY=event.clientY,resize=Boolean(event.target.closest('.grip'));
     const snap=n=>document.querySelector('#snap').checked?Math.round(n):Math.round(n*10)/10;
     element.setPointerCapture(event.pointerId);

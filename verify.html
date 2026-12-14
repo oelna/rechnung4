@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Verify an invoice signature</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #f3f5f8; color: #202b3c; font: 16px/1.5 system-ui,sans-serif }
+  main { max-width: 46rem; margin: 4vh auto; padding: 1.5rem }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 }
+  h2 { font-size: 1.12rem; margin-top: 1.5rem }
+  p { color: #475669; margin: .6rem 0 1rem }
+  form, section { padding: 1.25rem; background: white; border: 1px solid #d6deea; border-radius: .75rem }
+  label, summary { font-weight: 600 }
+  input, textarea, pre { display: block; width: 100%; margin: .4rem 0 1rem; padding: .65rem; font: 14px/1.5 monospace; border: 1px solid #bac6d6; border-radius: .3rem; resize: vertical }
+  pre, dd, code { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext }
+  button { background: #205da1; color: white; font: inherit; font-weight: 600; padding: .55rem 1rem; border: none; border-radius: .4rem; cursor: pointer }
+  #status { font-weight: 600; color: #952e20 }
+  #status[data-state=unknown] { color: #825306 }
+  #status[data-state=trusted] { color: #146540 }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1rem }
+  dt { color: #475669 }
+  dd { margin: 0; min-width: 0 }
+  summary { cursor: pointer }
+</style>
+<main>
+  <h1>Verify an invoice signature</h1>
+  <p>This check runs entirely in your browser. You can save this page and use it offline.</p>
+  <form>
+    <label for="proof">Verification block from the PDF</label>
+    <textarea id="proof" rows="6" required spellcheck="false" autocomplete="off" placeholder="Copy from IS1.Ed25519. through the final period, including line breaks."></textarea>
+    <label for="trusted">Trusted public key (optional)</label>
+    <p>Get this key directly from the sender through a separate, trusted channel. Anyone can put their own key in a PDF.</p>
+    <input id="trusted" spellcheck="false" autocomplete="off" placeholder="43-character public key">
+    <button>Verify signature</button>
+  </form>
+  <p id="status" role="status"></p>
+  <section hidden>
+    <strong>Compare the signed data with the invoice.</strong>
+    <p>Check the amount and IBAN, including any QR payment details. The signature covers only the data below. The visible PDF could have been edited.</p>
+    <h2>Signing key</h2>
+    <code id="key"></code>
+    <dl></dl>
+    <details>
+      <summary>Exact signed text</summary>
+      <pre></pre>
+    </details>
+  </section>
+</main>
+<script>
+  const find = selector => document.querySelector(selector);
+  const statusLine = find('#status');
+  let revision = 0;
+  function resetResult() {
+    revision++;
+    statusLine.textContent = '';
+    statusLine.dataset.state = '';
+    find('section').hidden = true;
+    find('dl').replaceChildren();
+    find('pre').textContent = find('#key').textContent = '';
+  }
+  find('form').addEventListener('input', resetResult);
+
+  function decode(value) {
+    const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/'));
+    if (btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') !== value)
+      throw Error('Invalid base64url encoding. Copy the full block again.');
+    return Uint8Array.from(binary, char => char.charCodeAt(0));
+  }
+
+  async function decompress(data) {
+    const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    const chunks = [];
+    let length = 0;
+    for (;;) {
+      const {done, value} = await reader.read();
+      if (done) return new Blob(chunks).arrayBuffer();
+      length += value.length;
+      if (length > 8_000_000) {
+        await reader.cancel();
+        throw Error('Signed data exceeds the 8 MB verification limit.');
+      }
+      chunks.push(value);
+    }
+  }
+
+  // This optional summary has no part in verifying the bytes.
+  function showInvoice(text) {
+    let data;
+    try { data = JSON.parse(text); } catch { return false; }
+    if (!Array.isArray(data) || !['invoice-studio-signature-v1','invoice-studio-signature-v2'].includes(data[0])) return false;
+    const [,number,issued,due,currency,seller,buyer,lines,totals] = data;
+    if (![seller,buyer,lines,totals].every(Array.isArray) || !lines.every(Array.isArray)) return false;
+    const field = (label,value) => {
+      if (value == null || value === '') return;
+      const title = document.createElement('dt'), content = document.createElement('dd');
+      title.textContent = label;
+      content.textContent = value;
+      find('dl').append(title, content);
+    };
+    field('Invoice',number);
+    field('Issued',issued);
+    field('Due date',due);
+    field('Seller',seller[0]);
+    field('VAT ID',seller[1]);
+    field('Tax number',seller[2]);
+    field('IBAN',seller[3]);
+    field('Buyer',buyer[0]);
+    field('Reference',buyer[1]);
+    lines.forEach(([name,quantity,unit,price,vat,net,tax,gross,base],i) => {
+      const count = unit === 'C62' ? quantity : quantity + ' ' + unit;
+      field('Item ' + (i+1), name + '\n' + count + ' × ' + price + ' ' + currency +
+        (base && base !== '1' ? ' per ' + base + ' ' + unit : '') + ' · VAT ' + vat + '%');
+      field('Line net',net);
+      field('Line VAT',tax);
+      field('Line gross',gross);
+    });
+    ['Net','VAT','Gross','Amount due'].forEach((label,i) => {
+      if (totals[i] != null) field(label, totals[i] + ' ' + currency);
+    });
+    return true;
+  }
+
+  find('form').addEventListener('submit',async event => {
+    event.preventDefault();
+    resetResult();
+    const current = revision;
+    try {
+      if (!globalThis.crypto?.subtle || !globalThis.DecompressionStream)
+        throw Error('Open this file locally or over HTTPS in a current browser with Ed25519 and gzip support.');
+      const input = find('#proof').value.replace(/[\s\u00ad\u200b]/g, '');
+      const trusted = find('#trusted').value.trim();
+      if (input.length > 12_000_000) throw Error('The pasted text is too large.');
+      const match = /IS1\.Ed25519\.([A-Za-z0-9_-]{43})\.([A-Za-z0-9_-]{86})\.([A-Za-z0-9_-]+)\./.exec(input);
+      if (!match || input.indexOf('IS1.') !== input.lastIndexOf('IS1.'))
+        throw Error('Copy one complete IS1.Ed25519 block, including its final period.');
+      const [,publicKey,signature,compressed] = match;
+      const key = await crypto.subtle.importKey('raw',decode(publicKey),'Ed25519',false,['verify']);
+      const bytes = await decompress(decode(compressed));
+      const valid = await crypto.subtle.verify('Ed25519',key,decode(signature),bytes);
+      if (current !== revision) return;
+      if (!valid) throw Error('Invalid signature. The signed data, signature or key has changed.');
+      const text = new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
+      find('#key').textContent = publicKey;
+      find('pre').textContent = text;
+      find('details').open = !showInvoice(text);
+      find('section').hidden = false;
+      if (!trusted) {
+        statusLine.dataset.state = 'unknown';
+        statusLine.textContent = 'Valid signature for the included key. Sender identity is unconfirmed.';
+      } else if (trusted !== publicKey) {
+        statusLine.textContent = 'Key mismatch. This signature does not verify with the trusted key.';
+      } else {
+        statusLine.dataset.state = 'trusted';
+        statusLine.textContent = 'Valid signature. The signing key matches your trusted key.';
+      }
+    } catch (error) {
+      if (current !== revision) return;
+      statusLine.textContent = error.name === 'NotSupportedError' ? 'This browser needs Ed25519 support.' :
+        error.name === 'Error' ? error.message : 'Cannot verify this block. Check for missing or damaged text.';
+    }
+  });
+</script>
+</html>

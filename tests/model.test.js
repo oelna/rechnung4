@@ -5,6 +5,15 @@ import {createProject,readProject,tableFrames} from '../src/model.js';
 import {invoiceFromProject,invoiceTotals} from '../src/invoice.js';
 import {buildXRechnung} from '../src/xrechnung.js';
 import {importProject} from '../src/storage.js';
+import {constrain} from '../src/layout.js';
+
+test('text frames can shrink to 1 mm without changing other frame limits',()=>{
+  const page={width:210,height:297};
+  const rect={x:20,y:290,w:30,h:0};
+  assert.equal(constrain(page,{...rect,type:'text'}).h,1);
+  assert.equal(constrain(page,{...rect,type:'text',h:4.5}).h,4.5);
+  assert.equal(constrain(page,{...rect,type:'table'}).h,8);
+});
 
 test('sample round-trips through native JSON and visual totals agree with XML',()=>{
   const project=createProject(true);

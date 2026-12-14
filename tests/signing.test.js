@@ -1,13 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { canonicalInvoicePayload, generateSigningKey, publicSigningKey, encryptSigningKey, unlockSigningKey,
-  importSigningKey, signInvoice, verifyInvoice, verifySignatureRecord } from '../src/signing.js';
+import { gunzipSync } from 'node:zlib';
+import { canonicalInvoicePayload, generateSigningKey, publicSigningKey, privateSigningKey, encryptSigningKey, unlockSigningKey,
+  importSigningKey, signInvoice, verifyInvoice, verifySignatureRecord, printableSignature } from '../src/signing.js';
 
 const invoice = { number: 'RE-2026-001', issueDate: '2026-12-06', currency: 'EUR',
   seller: { name: 'Beispiel GmbH', iban: 'DE71 1102 2033 0123 4567 89' },
   buyer: { name: 'Test Kunde' },
   lines: [{ description: 'Konzept', quantity: '2.0', unitCode: 'HUR', unitPrice: '50.00', taxRate: 19 }],
   totals: { net: 100, tax: 19, gross: 119, due: 119 } };
+
+test('printable proof preserves signed bytes without the invoice template or private key', async () => {
+  const record = await signInvoice({...invoice, buyer: {name: 'Müller & 李'}}, await generateSigningKey());
+  const {proof, payloadCompressed} = await printableSignature(JSON.parse(JSON.stringify(record)));
+  const [version, algorithm, publicKey, signature, encoded, end] = proof.split('.');
+  assert.equal(version, 'IS1');
+  assert.equal(end, '');
+  assert.equal(encoded, payloadCompressed);
+  const payload = gunzipSync(Buffer.from(encoded, 'base64url')).toString('utf8');
+  assert.equal(payload, record.payload);
+  assert.ok(await verifySignatureRecord({version:1, algorithm, publicKey, signature, payload}));
+});
 
 test('Ed25519 sign/verify detects amount changes and has compact public fields', async () => {
   const pair = await generateSigningKey();
@@ -54,4 +67,18 @@ test('can import a compatible Ed25519 PKCS#8 PEM key', async () => {
   const pem = '-----BEGIN PRIVATE KEY-----\n' + btoa(String.fromCharCode(...bytes)) + '\n-----END PRIVATE KEY-----\n';
   const imported = await importSigningKey(pem);
   assert.equal(await publicSigningKey(imported), await publicSigningKey(pair));
+});
+
+test('portable private PEM round-trips through multiline and single-line paste', async () => {
+  const pair = await generateSigningKey();
+  const original = await signInvoice(invoice, pair);
+  const pem = await privateSigningKey(pair);
+  assert.ok(pem.startsWith('-----BEGIN PRIVATE KEY-----\n'));
+  for (const text of [pem, pem.replaceAll('\n', ''), pem.replaceAll('\n', '\r\n')]) {
+    const restored = await importSigningKey(text);
+    assert.equal(await publicSigningKey(restored), original.publicKey);
+    assert.deepEqual(await signInvoice(invoice, restored), original);
+  }
+  await assert.rejects(() => importSigningKey(original.publicKey), /PKCS#8/);
+  await assert.rejects(() => importSigningKey('-----BEGIN PRIVATE KEY-----AAAA-----END PRIVATE KEY-----'));
 });

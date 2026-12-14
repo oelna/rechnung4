@@ -23,7 +23,14 @@ export function makeTable(name='Table',x=20,y=80,w=170,h=50,labels=['Item','Valu
   const rows=values.map(row=>({id:id(),cells:Object.fromEntries(columns.map((c,i)=>[c.id,{value:row[i]??''}]))}));
   return {...base('table',name,x,y,w,h),columns,rows};
 }
-export function makeFrame(type,name){return {...base(type,name,20,180,type==='girocode'?35:160,type==='girocode'?35:24),bindings:{}};}
+export function makeFrame(type,name){
+  if(type==='signature'){
+    const frame=base(type,name,20,231,170,14);
+    Object.assign(frame.style,{size:6.5,lineHeight:1.1});
+    return {...frame,includeProof:true,bindings:{}};
+  }
+  return {...base(type,name,20,180,35,35),bindings:{}};
+}
 export function createProject(demo=false) {
   const page=makePage();
   const project={version:1,id:id(),name:demo?'Studio invoice · sample':'Untitled invoice',pages:[page],invoice:{number:demo?'INV-2026-001':'',issueDate:today(),dueDate:'',deliveryDate:'',buyerReference:'',currency:'EUR',seller:blankParty(),buyer:blankParty()}};
@@ -91,6 +98,7 @@ export function readProject(text){
     for(const f of page.frames){
       validId(f.id);
       if(f.type==='girocode'&&f.quietZone!==undefined)requireCondition(typeof f.quietZone==='boolean','Invalid Girocode safe zone setting.');
+      if(f.type==='signature'&&f.includeProof!==undefined)requireCondition(typeof f.includeProof==='boolean','Invalid signature display setting.');
       requireCondition(knownTypes.has(f.type)&&typeof f.name==='string'&&finite(f.x,0,1000)&&finite(f.y,0,1000)&&finite(f.w,1,1000)&&finite(f.h,1,1000)&&f.w<=page.width&&f.h<=page.height&&f.x+f.w<=page.width+0.001&&f.y+f.h<=page.height+0.001,'Invalid frame type or geometry.');
       if(f.style!==undefined){
         requireCondition(f.style&&typeof f.style==='object'&&!Array.isArray(f.style),'Invalid frame style.');

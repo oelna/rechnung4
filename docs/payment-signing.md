@@ -18,6 +18,108 @@ applies in the editor, preview and print. Check the finished layout with your sc
 
 ## Ed25519 integrity stamp
 
+### Moving a key
+
+Open **Export → Signing keys**. The unlocked key's public string uses
+unpadded base64url. Select **Show private key** to reveal the unencrypted
+Ed25519 PKCS#8 PEM. **Copy** includes both PEM headers. Paste it into the
+private key import field in the other tab and select **Use pasted key**.
+Compare the public keys to confirm that they match.
+
+Anyone with the private PEM can sign with that key. Use **Export encrypted
+backup** for storage. Hiding the key or closing the dialog removes the
+revealed PEM from the panel. It does not clear a copy on your clipboard.
+**Lock key** drops the active key pair. A replacement requires confirmation
+when a key is already unlocked. Canceling or importing an invalid key
+leaves the existing pair in place.
+
+### Using the signature in a layout
+
+Choose **Sign invoice** in the dialog or in a signature frame. Text frames,
+table cells and Girocode fields can display these public values.
+
+| Shortcode | Value |
+| --- | --- |
+| `{{signature.algo}}` | `Ed25519` |
+| `{{signature.publicKey}}` | Public key that verified this invoice |
+| `{{signature.value}}` | Signature in unpadded base64url |
+| `{{signature.payload}}` | Exact text signed by the invoice key |
+| `{{signature.payloadCompressed}}` | Gzip-compressed signed bytes in unpadded base64url |
+| `{{signature.proof}}` | Complete copyable block including the key, signature and compressed data |
+
+These fields are blank until verification succeeds. Changes to signed
+data hide them until the invoice matches again or is signed again. Locking
+or replacing the active key leaves the existing invoice signature intact.
+Use these fields for display outside the data being signed. There is no
+private key shortcode.
+
+### Preparing a PDF for verification
+
+1. Sign the invoice. Under **Export → Signing keys**, check **Signed payload**
+   for any details you want to keep private. Compression provides no secrecy.
+2. Add a signature frame or place `{{signature.proof}}` in a text frame.
+   Existing signature frames keep their previous output until you enable
+   **Include signed data for verification**. Resize the frame to fit the
+   entire block, including the final period. Longer invoices can need more space.
+3. Print to a PDF with selectable text. Open the saved file and test copying
+   the block into [verify.html](../verify.html). You can download this
+   standalone file from **Signing keys**. It works offline in a current
+   browser with Web Crypto Ed25519 and gzip support.
+4. Give recipients the verifier or a trusted location to obtain it. Publish
+   the signing public key through an independent, trusted channel. Keep old
+   public keys available when rotating keys.
+
+Recipients paste one complete block into the verifier, enter the trusted
+public key and select **Verify signature**. Without the independently known
+key, a replacement key and signature could pass the mathematical check.
+Compare the signed values with the visible invoice and the payment details,
+especially the amount due and the IBAN. A valid block can be copied into
+another PDF. The verifier never checks the PDF file itself.
+
+Old PDFs containing only the key and signature still require the original
+signed bytes. A saved project with a signature contains these in
+`signature.payload`. Keep that project or the complete verification block.
+
+### Reproducing the verification
+
+IS1 is Invoice Studio's versioned text format. Its version is independent
+of the template used to construct the signed text.
+
+```text
+IS1.Ed25519.<public key>.<signature>.<compressed payload>.
+```
+
+Remove whitespace introduced by copying from a PDF. Decode the three fields
+as unpadded [base64url (RFC 4648 §5)](https://www.rfc-editor.org/rfc/rfc4648.html#section-5).
+The key is 32 raw bytes and the signature is 64 bytes. Decompress the last
+field using [gzip (RFC 1952)](https://www.rfc-editor.org/rfc/rfc1952.html).
+Verify [Ed25519 (RFC 8032)](https://www.rfc-editor.org/rfc/rfc8032.html#section-5.1.7)
+over the decompressed bytes exactly as recovered. No JSON parsing, trimming,
+normalization or template expansion is needed. Gzip encoders can produce
+different compressed bytes for the same text. Recompression is unnecessary.
+Base64url lets binary data survive copying as text and adds about a third
+to its size. For short messages the combination can increase the overall size.
+
+For example, save only the copied block in `proof.txt` and run the following
+as a Node.js 22+ module with the trusted public key in `TRUSTED_PUBLIC_KEY`.
+
+```js
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
+import {webcrypto} from 'node:crypto';
+
+const block = readFileSync('proof.txt', 'utf8').replace(/[\s\u00ad\u200b]/g, '');
+const match = /^IS1\.Ed25519\.([\w-]{43})\.([\w-]{86})\.([\w-]+)\.$/.exec(block);
+if (!match || match[1] !== process.env.TRUSTED_PUBLIC_KEY) throw Error('Bad block or untrusted key');
+const decode = s => Buffer.from(s, 'base64url');
+const key = await webcrypto.subtle.importKey('raw', decode(match[1]), 'Ed25519', false, ['verify']);
+const bytes = gunzipSync(decode(match[3]), {maxOutputLength: 8_000_000});
+if (!await webcrypto.subtle.verify('Ed25519', key, decode(match[2]), bytes)) throw Error('Invalid signature');
+console.log(bytes.toString('utf8'));
+```
+
+### Implementation
+
 The original invoice editor signed a string with ECDSA/SHA-384 and stored the user's private PEM unencrypted in localStorage. This version uses Web Crypto Ed25519 (not X25519, which is for key agreement). The regular unpadded base64url signature is 86 characters; the public key is 43. The stamp is **not a certified German fiscal TSE, KassenSichV compliance feature, qualified electronic signature, timestamp or certification**, and does not sign the rendered PDF, XML, or arbitrary page frames.
 
 - Serve the app from HTTPS or localhost in a modern browser with Web Crypto Ed25519 support.
