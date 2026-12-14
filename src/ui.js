@@ -1,10 +1,11 @@
+import * as signing from './signing.js';
 import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
 import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
 import {loadProjects,saveProjects,importProject,download} from './storage.js';
 import {bindFrameDrag,position,constrain,setupPrint,clamp} from './layout.js';
-import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField} from './formulas.js';
-import {invoiceFromProject,invoiceTotals,invoiceNumber} from './invoice.js';
+import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField,referenceBounds} from './formulas.js';
+import {invoiceFromProject,invoiceTotals,invoiceNumber,resolveItemGroup,checkTotals} from './invoice.js';
 import {durationMinutes,formatDuration} from './duration.js';
 
 const $=(s,node=document)=>node.querySelector(s);
@@ -96,7 +97,7 @@ try{
   const option=[...$('#zoom').options].find(option=>Number(option.value)===saved);
   if(option){zoom=saved;$('#zoom').value=option.value;}
 }catch{}
-let payment=null, signing=null, xml=null;
+let payment=null, xml=null;
 const money=x=>Number(x).toLocaleString('en-IE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
 const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false})+' €';
 const serial=()=>invoiceFromProject(project);
@@ -181,25 +182,25 @@ function drawStructure(){
 }
 // Only verified, public signature fields enter the display context. The
 // underlying invoice used for signing and export never refers to its own stamp.
-function displayFields(){
+function displayFields(p=page){
   const record=signatureStatus==='valid'?project.signature:null;
   const printable=printableSignatures.get(record);
-  return {...project.invoice,signature:{
+  return {...project.invoice,pages:{current:String(project.pages.indexOf(p)+1),total:String(project.pages.length)},signature:{
     algo:record?.algorithm??'',publicKey:record?.publicKey??'',value:record?.signature??'',
     payload:record?.payload??'',payloadCompressed:printable?.payloadCompressed??'',proof:printable?.proof??''
   }};
 }
-function expressionValue(text,tables,expressions){
+function expressionValue(text,tables,expressions,p){
   try{
     const ast=expressions?.[text]||compileFormula(text,tables);
-    const value=evaluateFormula(ast,tables,displayFields());
+    const value=evaluateFormula(ast,tables,displayFields(p));
     return typeof value==='number'&&!/\b(DAY|MONTH|YEAR)\s*\(/i.test(text)?money(value):String(value);
   }catch(error){return error.code||'#VALUE!';}
 }
-function resolveTemplate(text,expressions){
+function resolveTemplate(text,expressions,p){
   return text.replace(/\{\{\s*([\w.]+|=(?:[^{}]|\{\{[^{}]+\}\})+)\s*\}\}/g,(_,key)=>{
-    if(key.startsWith('='))return expressionValue(key,tableFrames(project),expressions);
-    return invoiceField(displayFields(),key)??'';
+    if(key.startsWith('='))return expressionValue(key,tableFrames(project),expressions,p);
+    return invoiceField(displayFields(p),key)??'';
   });
 }
 function renderText(frame,p,tables){
@@ -212,10 +213,10 @@ function renderText(frame,p,tables){
   const expressions=[];
   const source=frame.text.replace(expressionPattern,(_,inline,standalone)=>{
     const text=inline||standalone;
-    expressions.push(expressionValue(text,tables,frame.expressions));
+    expressions.push(expressionValue(text,tables,frame.expressions,p));
     return '\u0000'+(expressions.length-1)+'\u0000';
   });
-  const render=text=>resolveTemplate(text).replace(/\u0000(\d+)\u0000/g,(_,i)=>expressions[i]);
+  const render=text=>resolveTemplate(text,null,p).replace(/\u0000(\d+)\u0000/g,(_,i)=>expressions[i]);
   for(const part of source.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/)){
     if(part.startsWith('**')&&part.endsWith('**')&&part.length>4)node.append(el('strong',{},render(part.slice(2,-2))));
     else if(part.startsWith('*')&&part.endsWith('*')&&part.length>2)node.append(el('em',{},render(part.slice(1,-1))));
@@ -224,10 +225,10 @@ function renderText(frame,p,tables){
   node.classList.toggle('trailing-newline',/[\r\n]$/.test(node.textContent));
   return node;
 }
-function cellText(table,r,c,tables){
+function cellText(table,r,c,tables,p){
   try{
-    const raw=evaluateCell(tables,table.id,r.id,c.id,displayFields());
-    const value=typeof raw==='string'?resolveTemplate(raw,r.cells[c.id].expressions):raw;
+    const raw=evaluateCell(tables,table.id,r.id,c.id,displayFields(p));
+    const value=typeof raw==='string'?resolveTemplate(raw,r.cells[c.id].expressions,p):raw;
     if(value==='')return '';
     if(c.format==='currency'){
       const number=invoiceNumber(value);if(!Number.isFinite(number))throw Error('Not a currency amount.');
@@ -271,7 +272,7 @@ function paintReferences(references,key){
 function renderTable(frame,p,tables){
   const body=el('tbody',{},...frame.rows.map(r=>el('tr',{},...frame.columns.map(c=>{
     const active=selected===frame&&cellSelection?.row===r.id&&cellSelection?.col===c.id;
-    const value=cellText(frame,r,c,tables);
+    const value=cellText(frame,r,c,tables,p);
     const td=el('td',{'data-selected':active,title:value,onclick:e=>{e.stopPropagation();if(!active)select(p,frame,{row:r.id,col:c.id},true);},tabindex:0},value||'\u00a0');
     td.classList.toggle('trailing-newline',/[\r\n]$/.test(value));
     td.setAttribute('aria-label',c.label+' row '+(frame.rows.indexOf(r)+1));
@@ -324,11 +325,11 @@ function displayBinding(binding,tables){
   if(typeof binding?.value==='string')return editableText(binding,tables);
   return binding||'';
 }
-function resolveBinding(binding,fallback,tables){
-  if(binding?.ast)return evaluateFormula(binding.ast,tables,displayFields());
+function resolveBinding(binding,fallback,tables,p=page){
+  if(binding?.ast)return evaluateFormula(binding.ast,tables,displayFields(p));
   const text=(binding?.value??binding??'').trim()||fallback;
-  if(text.startsWith('='))return evaluateFormula(compileFormula(text,tables),tables,displayFields());
-  return resolveTemplate(text,binding?.expressions);
+  if(text.startsWith('='))return evaluateFormula(compileFormula(text,tables),tables,displayFields(p));
+  return resolveTemplate(text,binding?.expressions,p);
 }
 function qrControls(frame,example){
   const tables=tableFrames(project);
@@ -391,7 +392,7 @@ function renderQR(frame,p,tables){
   const node=el('div',{class:'frame-content'});
   if(!payment)return node;
   try{
-    const values=Object.fromEntries(qrFields.map(([key,,fallback])=>[key,resolveBinding(frame.bindings?.[key],fallback,tables)]));
+    const values=Object.fromEntries(qrFields.map(([key,,fallback])=>[key,resolveBinding(frame.bindings?.[key],fallback,tables,p)]));
     if(String(values.amount).trim()==='')throw Error('Enter an amount or reference a total cell.');
     const q=payment.makeGirocode({...values,quietZone:frame.quietZone});
     const src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(q.svg);
@@ -547,7 +548,7 @@ function drawProperties(){
     };
     target.append(group('Text',ctrl('Content',editor),row(btn('B',()=>wrap('**'),{title:'Bold selected text','aria-label':'Bold selected text'}),btn('I',()=>wrap('*'),{title:'Italicize selected text','aria-label':'Italicize selected text'})),
       dropdown('Alignment',[['left','Left'],['center','Center'],['right','Right']],f.style.align,v=>{f.style.align=v;change();}),
-      check('Bold frame',Boolean(f.style.bold),v=>{f.style.bold=v;change();}),check('Italic frame',Boolean(f.style.italic),v=>{f.style.italic=v;change();}),el('p',{},'Use {{number}}, {{buyer.name}} or {{seller.iban}}. Link a cell with '+example+' or write Total {{'+example+'}} EUR.')));
+      check('Bold frame',Boolean(f.style.bold),v=>{f.style.bold=v;change();}),check('Italic frame',Boolean(f.style.italic),v=>{f.style.italic=v;change();}),el('p',{},'Use {{number}}, {{buyer.name}}, {{seller.iban}} or Page {{pages.current}} of {{pages.total}}. Link a cell with '+example+' or write Total {{'+example+'}} EUR.')));
   }
   if(f.type==='table')target.append(tableControls(f));
   if(f.type==='girocode')target.append(qrControls(f,example));
@@ -571,19 +572,71 @@ function drawLibrary(){
       drawLibrary();
     },{class:'danger','aria-label':'Delete '+p.name}))));
 }
+function invoiceDraft(){
+  const invoice=structuredClone(project.invoice);
+  const data=[invoice,invoice.seller,invoice.buyer];
+  [...$('#invoice-fields').children].forEach((group,i)=>group.querySelectorAll('[data-key]').forEach(f=>data[i][f.dataset.key]=f.value.trim()));
+  return invoice;
+}
 function openInvoice(){
   const form=$('#invoice-fields');
-  const girocodeHints={iban:'Required for Girocode',bic:'Required for Girocode only with a non-EEA IBAN'};
-  const fieldset=(title,data,fields,prefix='')=>el('fieldset',{},el('legend',{},title),cols(...Object.entries(fields).map(([k,label])=>{
-    const input=el('input',{value:data[k],type:k.endsWith('Date')?'date':'text',autocomplete:'off'});
-    input.dataset.key=k;
-    const field=ctrl(el('span',{class:'field-label'},label,el('code',{class:'field-shortcode'},'{{'+prefix+k+'}}')),input);
-    if(prefix==='seller.'&&girocodeHints[k])field.append(el('span',{},girocodeHints[k]));
-    return field;
-  })));
-  const fs=[fieldset('Invoice',project.invoice,invoiceFields),fieldset('Seller',project.invoice.seller,partyFields,'seller.'),
-    fieldset('Buyer',project.invoice.buyer,Object.fromEntries(Object.entries(partyFields).filter(([k])=>['name','street','city','postcode','country','email','endpoint','endpointScheme','vatId'].includes(k))),'buyer.')];
-  form.replaceChildren(...fs);$('#invoice-dialog').showModal();
+  const hints={
+    iban:'Required for Girocode',bic:'Required for Girocode only with a non-EEA IBAN',
+    taxId:'Enter your tax number if you have no VAT ID.',
+    identifier:'Without a VAT ID, enter this or a legal registration ID. Use a supplier number agreed with your buyer.'
+  };
+  function fieldset(title,data,fields,prefix=''){
+    const seller=prefix==='seller.';
+    const controls={},dots={};
+    const group=el('fieldset',{},el('legend',{},title),cols(...Object.entries(fields).map(([k,label])=>{
+      let input;
+      if(k==='endpointScheme'){
+        const options=[['EM','Email address (EM)'],['0088','Global Location Number (0088)']];
+        if(!seller)options.push(['0204','Leitweg-ID (0204)']);
+        input=el('select',{},...options.map(([value,name])=>el('option',{value},name)));
+        input.value=data[k]||'EM';
+      }else input=el('input',{value:data[k],type:k.endsWith('Date')?'date':'text',autocomplete:'off'});
+      input.dataset.key=k;
+      controls[k]=input;
+      dots[k]=el('span',{class:'dot'});
+      const field=ctrl(el('span',{class:'field-label'},dots[k],label,el('code',{class:'field-shortcode'},'{{'+prefix+k+'}}')),input);
+      if(seller&&hints[k])field.append(el('span',{},hints[k]));
+      return field;
+    })));
+    function refresh(){
+      const value=k=>controls[k].value.trim();
+      const required=new Set(prefix?['name','street','city','postcode','country','endpointScheme']:Object.keys(fields));
+      if(prefix){
+        const useEmail=value('endpointScheme')==='EM';
+        controls.endpoint.placeholder=useEmail?'Defaults to email':value('endpointScheme')==='0088'?'13-digit GLN':'Leitweg-ID';
+        if(!useEmail||!value('email')||value('endpoint'))required.add('endpoint');
+        if(seller){
+          for(const k of ['contactName','phone','email','iban'])required.add(k);
+          if(value('vatId'))required.add('vatId');
+          else{
+            required.add('taxId');
+            if(!value('taxId')||(!value('identifier')&&!value('registrationId')))required.add('vatId');
+            if(!value('registrationId'))required.add('identifier');
+            if(!value('identifier'))required.add('registrationId');
+          }
+        }else if(useEmail&&!value('endpoint'))required.add('email');
+      }
+      for(const [key,dot] of Object.entries(dots)){
+        const active=required.has(key);
+        dot.hidden=!active;
+        dot.className='dot '+(value(key)?'filled':'missing');
+        dot.title=value(key)?'Filled':'Required for XRechnung or choose an alternative';
+        controls[key].setAttribute('aria-required',String(active));
+      }
+    }
+    group.oninput=refresh;
+    refresh();
+    return group;
+  }
+  const buyerKeys=['name','street','city','postcode','country','email','endpoint','endpointScheme','vatId'];
+  form.replaceChildren(fieldset('Invoice',project.invoice,invoiceFields),fieldset('Seller',project.invoice.seller,partyFields,'seller.'),
+    fieldset('Buyer',project.invoice.buyer,Object.fromEntries(buyerKeys.map(k=>[k,partyFields[k]])),'buyer.'));
+  $('#invoice-dialog').showModal();
 }
 function signedInvoice(){
   const inv=serial(),t=invoiceTotals(inv);
@@ -613,7 +666,7 @@ async function signCurrentInvoice(){
 async function checkSignature(){
   const n=++verificationRound,p=project,signature=p.signature;
   let result='';
-  if(signature&&signing){
+  if(signature){
     try{
       result=await signing.verifyInvoice(signedInvoice(),signature)?'valid':'invalid';
       if(result==='valid')await prepareProof(signature);
@@ -624,7 +677,6 @@ async function checkSignature(){
   if(selected?.type==='girocode')$('#properties').querySelectorAll('input[id^="qr-"]').forEach(field=>field.dispatchEvent(new Event('signaturechange')));
 }
 function openKeys(){
-  if(!signing)return status('Signing module is not ready.',true);
   renderKeyDialog();
   $('#key-dialog').showModal();
 }
@@ -634,7 +686,7 @@ function renderKeyDialog(){
   const panel=$('#key-panel'), pair=keys;
   const notice=el('p',{role:'status'},pair?'A key is unlocked in this tab. It is not stored in your project.':'No key is unlocked.');
   const current=()=>notice.isConnected&&$('#key-dialog').open;
-  const report=message=>{notice.textContent=message;};
+  const report=message=>{notice.textContent=message;notice.scrollIntoView({block:'nearest'});};
   const pass=el('input',{type:'password',id:'key-password',autocomplete:'new-password'});
   const paste=el('input',{type:'password',id:'key-paste',autocomplete:'off',spellcheck:'false',maxlength:4096,placeholder:'-----BEGIN PRIVATE KEY-----…'});
   const activeKey=el('div',{});
@@ -675,6 +727,82 @@ function renderKeyDialog(){
       renderKeyDialog();drawProperties();
     }catch(error){report(error.message);}
   }
+  function browserKeys(){
+    const section=el('fieldset',{},el('legend',{},'Keys saved in this browser'));
+    const prefix='invoice-studio:signing-key:v1:';
+    const saved=new Map();
+    try{
+      for(const name of Object.keys(localStorage).filter(name=>name.startsWith(prefix))){
+        try{
+          const {note,backup}=JSON.parse(localStorage.getItem(name));
+          if(typeof note!=='string'||!backup?.publicKey||prefix+backup.publicKey!==name)throw Error();
+          saved.set(backup.publicKey,{note,backup});
+        }catch{section.append(el('p',{class:'error'},'A stored key could not be read. Restore it from a backup.'));}
+      }
+    }catch{
+      section.append(el('p',{},'Browser storage is unavailable. You can still use a backup file.'));
+      return section;
+    }
+    const choose=el('select',{'aria-label':'Saved key'},...Array.from(saved,([key,{note}])=>el('option',{value:key},note+' · '+key.slice(0,10)+'…')));
+    const password=el('input',{type:'password',autocomplete:'off'});
+    if(saved.size){
+      const unlock=()=>replaceKey(async()=>{
+        const {backup}=saved.get(choose.value);
+        const value=password.value;
+        password.value='';
+        if(!value)throw Error('Enter the saved key password.');
+        try{return await signing.unlockSigningKey(backup,value);}
+        catch{throw Error('Could not unlock this key. Check your password and selected key.');}
+      });
+      password.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();unlock();}};
+      choose.onchange=()=>{password.value='';};
+      section.append(cols(ctrl('Saved key',choose),ctrl('Saved key password',password)),
+        row(btn('Unlock saved key',unlock),
+          btn('Download backup',()=>download('signing-key-'+choose.value.slice(0,10)+'.json',JSON.stringify(saved.get(choose.value).backup,null,2),'application/json')),
+          btn('Delete saved key',()=>{
+            const key=choose.value;
+            if(!confirm('Delete “'+saved.get(key).note+'” from this browser? Keep a backup first. This cannot be undone.'))return;
+            try{
+              localStorage.removeItem(prefix+key);
+              renderKeyDialog();
+            }catch{report('Could not remove the saved key from this browser.');}
+          },{class:'danger'})));
+    }else if(!pair)section.append(el('p',{},'No saved keys. Import or generate a key to save it here.'));
+    if(pair){
+      const note=el('input',{maxlength:100,autocomplete:'off',placeholder:'Studio invoices'});
+      const newPassword=el('input',{type:'password',autocomplete:'new-password'});
+      const repeat=el('input',{type:'password',autocomplete:'new-password'});
+      const save=btn('Save in browser',async()=>{
+        if(save.disabled)return;
+        const label=note.value.trim();
+        if(!label)return report('Enter a note to identify the key.');
+        if(newPassword.value!==repeat.value)return report('The two passwords do not match.');
+        save.disabled=note.disabled=newPassword.disabled=repeat.disabled=true;
+        try{
+          const backup=await signing.encryptSigningKey(pair,newPassword.value);
+          if(!current()||keys!==pair)return;
+          const name=prefix+backup.publicKey;
+          if(localStorage.getItem(name)!==null&&!confirm('Replace the saved copy of this key with the new note and password?'))return;
+          localStorage.setItem(name,JSON.stringify({note:label,backup}));
+          renderKeyDialog();
+        }catch(error){report('Could not save this key. '+error.message);}
+        finally{save.disabled=note.disabled=newPassword.disabled=repeat.disabled=false;}
+      },{class:'primary'});
+      const options=el('details',{},el('summary',{},'Save unlocked key in this browser'),
+        el('p',{},'The note and public key are visible. Only the private key is encrypted. Use a unique password of at least 12 characters. Lost passwords cannot be recovered.'),
+        ctrl('Key note',note),cols(ctrl('New key password',newPassword),ctrl('Confirm key password',repeat)),save);
+      section.append(options);
+      signing.publicSigningKey(pair).then(key=>{
+        if(!current()||!saved.has(key))return;
+        const label=saved.get(key).note;
+        choose.value=key;
+        note.value=label;
+        notice.textContent='Unlocked in this tab · '+label;
+      }).catch(error=>report(error.message));
+    }
+    if(saved.size||pair)section.append(el('p',{},'Clearing site data removes these keys. Download an encrypted backup to restore a key later or move it to another browser.'));
+    return section;
+  }
   function fileInput(accept,load){
     return el('input',{type:'file',accept,hidden:true,onchange:e=>{
       const file=e.target.files[0];
@@ -699,12 +827,19 @@ function renderKeyDialog(){
   const signed=signatureStatus==='valid';
   panel.replaceChildren(
     notice,activeKey,
-    row(btn('Generate new key',()=>replaceKey(()=>signing.generateSigningKey())),
+    row(btn('Sign invoice',async()=>{
+        try{await signCurrentInvoice();if(current())renderKeyDialog();}
+        catch(error){report(error.message);}
+      },{class:'primary',disabled:!pair}),
+      btn('XRechnung mapping',()=>{$('#key-dialog').close();openMapping();}),
+      btn('Generate new key',()=>replaceKey(()=>signing.generateSigningKey())),
       btn('Lock key',()=>{keys=null;renderKeyDialog();drawProperties();},{disabled:!pair})),
+    browserKeys(),
     el('fieldset',{},el('legend',{},'Import Ed25519 private key'),
       ctrl('Paste an unencrypted PKCS#8 PEM',paste),
       row(btn('Use pasted key',importPasted),btn('Import Ed25519 PEM',()=>pemInput.click())),pemInput),
     el('fieldset',{},el('legend',{},'Encrypted backup'),
+      el('p',{},'To restore a file, enter its password and choose Unlock backup. To export the unlocked key, choose a password of at least 12 characters.'),
       ctrl('Passphrase for encrypted backup',pass),
       row(btn('Unlock backup',()=>{if(!pass.value)return report('Enter the passphrase first.');backupInput.click();}),
         btn('Export encrypted backup',async()=>{
@@ -716,7 +851,6 @@ function renderKeyDialog(){
           }catch(error){report(error.message);}
         },{disabled:!pair})),backupInput),
     el('fieldset',{},el('legend',{},'Invoice signature'),
-      btn('XRechnung mapping',()=>{$('#key-dialog').close();openMapping();}),
       el('p',{},signed?'Verified against the current invoice data.':project.signature?'This signature needs verification or re-signing.':'This invoice is unsigned.'),
       signed?readout('Invoice public key',project.signature.publicKey):null,
       signed?readout('Signature value',project.signature.signature):null,
@@ -724,15 +858,11 @@ function renderKeyDialog(){
       signed&&printableSignatures.has(project.signature)?readout('Verification block',printableSignatures.get(project.signature).proof,true):null,
       row(...['algo','publicKey','value','payload','payloadCompressed','proof'].map(name=>el('code',{class:'field-shortcode'},'{{signature.'+name+'}}'))),
       el('p',{},'Use {{signature.proof}} or a signature frame to print the complete verification block. It contains readable invoice data. Signing covers that data only.'),
-      el('p',{},'Open the ',verifierLink(),' or ',el('a',{href:'verify.html',download:'verify.html'},'download it for recipients'),'. Share the public key through a trusted channel.'),
-      row(btn('Sign invoice',async()=>{
-        try{await signCurrentInvoice();if(current())renderKeyDialog();}
-        catch(error){report(error.message);}
-      },{class:'primary',disabled:!pair}))));
+      el('p',{},'Open the ',verifierLink(),' or ',el('a',{href:'verify.html',download:'verify.html'},'download it for recipients'),'. Share the public key through a trusted channel.')));
 }
-function openMapping(){
+function openMapping(draft=project.invoice){
   const tables=tableFrames(project),dialog=$('#mapping-dialog'),form=$('#mapping-form');
-  const groups=$('#mapping-groups'),notice=$('#mapping-status');
+  const groups=$('#mapping-groups');
   groups.replaceChildren();
   $('#mapping-tables').textContent='Tables · '+(tables.map(table=>{
     const ref={type:'ref',tableId:table.id,rowId:table.rows[0]?.id,colId:table.columns[0]?.id};
@@ -740,26 +870,57 @@ function openMapping(){
   }).join('   ·   ')||'Add a table to your layout first.');
   const originals=new WeakMap();
   function preview(){
-    notice.classList.remove('bad');
-    try{
-      const sources=[...groups.children].map((group,i)=>{
-        const fields=[...group.querySelectorAll('input[name]')];
-        const values=Object.fromEntries(fields.map(field=>[field.name,field.value.trim()]));
-        try{
-          const source=compileMapping(values,tables);
-          // Keep the starter table's open-ended mapping when nothing changed.
-          const result=originals.has(group)&&fields.every(f=>f.value===f.defaultValue)?originals.get(group):source;
-          return {...result,invoiceWide:groups.children.length>1&&$('input[type=checkbox]',group).checked};
-        }catch(error){throw Error('Group '+(i+1)+' · '+error.message);}
-      });
-      const invoice=invoiceFromProject({...project,exportSources:sources});
-      const {net,vat,total}=invoiceTotals(invoice);
-      notice.textContent=invoice.lines.length+(invoice.lines.length===1?' item':' items')+' · Net '+euro(net)+' · VAT '+euro(vat)+' · Due '+euro(total);
-      return sources;
-    }catch(error){
-      notice.classList.add('bad');
-      notice.textContent=error.message;
+    const results=[...groups.children].map((group,i)=>{
+      const fields=[...group.querySelectorAll('input[name]')];
+      const values=Object.fromEntries(fields.map(field=>[field.name,field.value.trim()]));
+      const errorBox=$('.mapping-error',group);
+      errorBox.textContent='';
+      $('legend',group).textContent='Item group '+(i+1);
+      const show=(key,text)=>{
+        const hint=$('[data-hint="'+key+'"]',group);
+        hint.textContent=text;
+        hint.title=text;
+      };
+      for(const key of [...Object.keys(totalFields),'hourlyRate']){
+        let text='';
+        if(values[key])try{
+          const node=compileFormula(values[key],tables);
+          if(node.type!=='ref'&&!(key==='hourlyRate'&&node.type==='range'))throw Error();
+          const area=referenceBounds(tables,node);
+          const rates=new Set();
+          for(let y=area.top;y<=area.bottom;y++)for(let x=area.left;x<=area.right;x++){
+            const value=evaluateCell(tables,area.table.id,area.table.rows[y].id,area.table.columns[x].id,draft);
+            if(value!==''&&Number.isFinite(invoiceNumber(value)))rates.add(euro(invoiceNumber(value)));
+          }
+          text=[...rates].join(', ')||'—';
+        }catch{text='—';}
+        show(key,text);
+      }
+      try{
+        const compiled=compileMapping(values,tables);
+        // Keep the starter table's open-ended mapping when nothing changed.
+        const result=originals.has(group)&&fields.every(f=>f.value===f.defaultValue)?originals.get(group):compiled;
+        const source={...result,invoiceWide:groups.children.length>1&&$('input[type=checkbox]',group).checked};
+        const {cells,lines}=resolveItemGroup(source,tables,draft);
+        const amounts=invoiceTotals({lines});
+        $('legend',group).textContent+=' · '+lines.length+(lines.length===1?' item':' items')+' · '+euro(amounts.net)+' net';
+        if(!values.hourlyRate){
+          const rates=lines.filter(line=>line.priceBaseQuantity===60).map(line=>euro(line.unitPrice));
+          show('hourlyRate',[...new Set(rates)].join(', '));
+        }
+        return {source,lines,cells,show,errorBox,amounts};
+      }catch(error){errorBox.textContent=error.message;return null;}
+    });
+    if(results.some(result=>!result))return;
+    const combined=invoiceTotals({lines:results.flatMap(result=>result.lines)});
+    let valid=true;
+    for(const {source,amounts,show,errorBox,cells} of results){
+      const expected=source.invoiceWide?combined:amounts;
+      for(const key of Object.keys(totalFields))if(!cells[key])show(key,euro(expected[key==='subtotal'?'net':key]));
+      try{checkTotals(cells,expected,tables,draft);}
+      catch(error){errorBox.textContent=error.message;valid=false;}
     }
+    if(valid)return results.map(result=>result.source);
   }
   function renumber(){
     [...groups.children].forEach((group,i)=>{
@@ -773,7 +934,10 @@ function openMapping(){
     const field=(key,placeholder)=>{
       const input=el('input',{name:key,placeholder,autocomplete:'off',spellcheck:'false',maxlength:2000});
       input.defaultValue=values[key]||'';
-      return ctrl(itemFields[key]||totalFields[key],input);
+      const label=itemFields[key]||totalFields[key];
+      input.setAttribute('aria-label',label);
+      if(key!=='hourlyRate'&&!totalFields[key])return ctrl(label,input);
+      return ctrl(el('span',{class:'qr-label'},label,el('span',{class:'qr-preview','data-hint':key})),input);
     };
     const advanced=el('details',{},el('summary',{},'Quantity, price and unit references'),
       el('p',{},'For quantity-based items, clear durations and hourly rate and set both quantities and prices. Prices and unit codes can each use a shared cell.'),
@@ -789,6 +953,7 @@ function openMapping(){
       el('p',{},'Optional. Each linked cell must match the calculated amount. Leave blank to calculate from the items.'),
       el('div',{class:'totals'},...Object.keys(totalFields).map(key=>field(key,'Calculated'))),
       el('label',{class:'field-inline'},el('input',{type:'checkbox',checked:Boolean(source?.invoiceWide)}),'These totals cover all item groups'),
+      el('p',{class:'mapping-error',role:'alert'}),
       row(btn('Clear references',()=>{
         group.querySelectorAll('input[name]').forEach(field=>{field.value='';});
         preview();
@@ -804,7 +969,7 @@ function openMapping(){
   form.onsubmit=event=>{
     event.preventDefault();
     const sources=preview();
-    if(!sources)return;
+    if(!sources){$('.mapping-error:not(:empty)',groups)?.scrollIntoView({block:'center'});return;}
     project.exportSources=sources;
     dialog.close();
     change('Updated XRechnung and signing references');
@@ -837,10 +1002,10 @@ $('#zoom').addEventListener('change',e=>{
 $('#grid').addEventListener('change',()=>drawCanvas());
 $('#library-open').addEventListener('click',()=>{drawLibrary();$('#library').showModal();});
 $('#invoice-open').addEventListener('click',openInvoice);
+$('#invoice-mapping').addEventListener('click',()=>openMapping(invoiceDraft()));
 $('#invoice-form').addEventListener('submit',e=>{
   e.preventDefault();
-  const data=[project.invoice,project.invoice.seller,project.invoice.buyer];
-  [...$('#invoice-fields').children].forEach((group,i)=>group.querySelectorAll('input').forEach(f=>data[i][f.dataset.key]=f.value.trim()));
+  project.invoice=invoiceDraft();
   $('#invoice-dialog').close();change('Invoice data saved');
 });
 $('#project-new').addEventListener('click',()=>{const p=createProject();projects.push(p);$('#library').close();pickProject(p);});
@@ -851,7 +1016,7 @@ $('#import-file').addEventListener('change',async e=>{
   }catch(err){alert(err.message);}finally{e.target.value='';}
 });
 $('#export-json').addEventListener('click',()=>{download(safeName()+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
-$('#mapping-open').addEventListener('click',openMapping);
+$('#mapping-open').addEventListener('click',()=>openMapping());
 $('#export-xml').addEventListener('click',exportXml);
 $('#keys-open').addEventListener('click',openKeys);
 $('#preview').addEventListener('click',()=>setPreview(!preview));
@@ -880,5 +1045,6 @@ document.addEventListener('keydown',e=>{
   Object.assign(selected,constrain(page,selected));change('Frame moved');
 });
 draw();
+if(project.signature)checkSignature();
 if(storageError)status('Browser storage could not be read. Export this project to save changes.',true);
-Promise.all([import('./girocode.js'),import('./signing.js')]).then(([a,b])=>{payment=a;signing=b;checkSignature();}).catch(e=>status(e.message,true));
+import('./girocode.js').then(module=>{payment=module;drawCanvas();}).catch(e=>status(e.message,true));

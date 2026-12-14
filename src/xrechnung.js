@@ -24,7 +24,8 @@ function dateOK(value) {
   return !Number.isNaN(+date) && date.toISOString().slice(0,10) === str;
 }
 function endpoint(p) {
-  return [clean(p.endpointScheme || 'EM'), clean(p.endpoint || p.email)];
+  const scheme = clean(p.endpointScheme) || 'EM';
+  return [scheme, clean(p.endpoint) || (scheme === 'EM' ? clean(p.email) : '')];
 }
 function badXML(v) {
   return /[^\u0009\u000a\u000d\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/u.test(clean(v));
@@ -49,6 +50,9 @@ export function validateInvoice(invoice) {
     const [scheme, address] = endpoint(p);
     if (scheme === 'EM') {
       if (!emailOK(address)) errors.push(label + ' electronic address must be a valid email address (EM).');
+    } else if (scheme === '0088') {
+      if (!/^\d{13}$/.test(address) || [...address].reduce((sum,digit,i)=>sum+Number(digit)*(i%2?3:1),0)%10)
+        errors.push(label + ' electronic address must be a valid 13-digit Global Location Number (0088).');
     } else if (scheme === '0204' && label === 'Buyer') {
       if (!/^[\dA-Z-]+-[0-9]{2}$/.test(address)) errors.push('Buyer electronic address must be a Leitweg-ID for scheme 0204.');
     } else errors.push(label + ' electronic address scheme is not supported by this export profile.');
@@ -57,7 +61,7 @@ export function validateInvoice(invoice) {
   }
   const s = i.seller || {};
   if (!clean(s.vatId) && !clean(s.taxId)) errors.push('Seller VAT ID or tax registration number is required.');
-  if (!clean(s.vatId) && !clean(s.registrationId) && !clean(s.identifier)) errors.push('Also specify a seller legal registration ID or seller identifier if there is no VAT ID.');
+  if (!clean(s.vatId) && !clean(s.registrationId) && !clean(s.identifier)) errors.push('Without a VAT ID, enter a seller identifier (such as your supplier number with the buyer) or a seller legal registration ID in Invoice data.');
   if ([s.taxId,s.registrationId,s.identifier].some(badXML)) errors.push('Seller identifier contains characters not allowed in XML.');
   req(s.contactName, 'Seller contact name');
   if (clean(s.phone).replace(/\D/g,'').length < 3 || badXML(s.phone)) errors.push('Seller contact phone is required.');

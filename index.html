@@ -65,7 +65,7 @@
   </main>
   <footer class="statusbar"><div id="status" role="status">Ready</div><div id="metrics"></div><label>Zoom <select id="zoom"><option value=".55">55%</option><option value=".7" selected>70%</option><option value=".85">85%</option><option value="1">100%</option><option value="1.25">125%</option></select></label></footer>
   <dialog id="library"><header><h2>Projects</h2><button type="button" data-close>Close</button></header><p>Saved in this browser. Export JSON to move a project or keep a backup.</p><div id="project-list"></div><footer><button id="project-import" type="button">Import JSON</button><button id="project-new" type="button" class="primary">New invoice</button><input id="import-file" type="file" accept=".json,application/json" hidden></footer></dialog>
-  <dialog id="invoice-dialog"><form id="invoice-form"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><p>These fields feed layout bindings and XRechnung. Enter amounts and formulas directly in table cells.</p><div id="invoice-fields"></div><footer><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
+  <dialog id="invoice-dialog"><form id="invoice-form"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><p>For XRechnung, <span class="dot missing"></span> means required and empty, <span class="dot filled"></span> means filled. Values are validated on export.</p><div id="invoice-fields"></div><footer><button type="button" id="invoice-mapping">XRechnung mapping</button><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
   <dialog id="key-dialog" aria-labelledby="signing-title"><header><h2 id="signing-title">Signing</h2><button type="button" data-close>Close</button></header><div id="key-panel"></div></dialog>
   <dialog id="mapping-dialog" aria-labelledby="mapping-title">
     <form id="mapping-form">
@@ -74,7 +74,7 @@
       <p id="mapping-tables"></p>
       <div id="mapping-groups"></div>
       <button id="mapping-add" type="button">Add item group</button>
-      <footer><span id="mapping-status" role="status"></span><button class="primary" type="submit">Apply mapping</button></footer>
+      <footer><button class="primary" type="submit">Apply mapping</button></footer>
     </form>
   </dialog>
   <dialog id="export-dialog"><header><h2>XRechnung export</h2><button type="button" data-close>Close</button></header><div id="export-result"></div></dialog>

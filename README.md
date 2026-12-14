@@ -53,6 +53,8 @@ origin; use one consistent URL. This server is only for local use.
   text frame to show a cell, or use `Total {{=Items!C9}} EUR` within text.
   Format invoice dates with `=DATEFORMAT({{issueDate}}, "DD.MM.YYYY")`
   or use `DAY`, `MONTH` and `YEAR` to get individual numbers.
+- Use `Page {{pages.current}} of {{pages.total}}` in a text frame or table
+  cell. Page numbers start at 1 and follow the page containing the frame.
 - Click a table cell and enter a value or a formula in Properties.
   Cell text also supports `{{number}}`, `{{buyer.name}}` and the other invoice
   shortcodes. Press **Shift+Enter** for a line break and **Enter** to save.
@@ -84,9 +86,12 @@ origin; use one consistent URL. This server is only for local use.
   stylesheet requests per-page sizes. Browser/printer support for mixed media
   and borderless physical printing varies. Frames have fixed heights; a table
   does not automatically flow across pages. Always preview an invoice.
-- Use **Export → XRechnung mapping** to connect invoice items and totals
-  to cells in any table. XML and signing share these references. The live
-  preview shows the line count, net, VAT and amount due. Linked totals
+- **Invoice data** marks XRechnung fields with a red dot when empty and a
+  green dot when filled. Export validates the values. Use the address
+  scheme dropdown to choose the electronic address type.
+- Use **Invoice data → XRechnung mapping** to connect invoice items and totals
+  to cells in any table. XML and signing share these references. Each
+  group shows its item count, net amount and live field previews. Linked totals
   must agree with the calculated amounts. See the [mapping guide](docs/xrechnung.md).
 - In a Girocode, enter a literal amount or link the total with a formula
   such as `=Items!C9` in the sample or `=Items!C4` in a fresh invoice.
@@ -104,6 +109,9 @@ origin; use one consistent URL. This server is only for local use.
   reveals an unencrypted PKCS#8 PEM for copying. The key stays unlocked in
   the current tab until you lock it or reload. The editor excludes the
   private key from projects.
+- To keep a key across reloads, expand **Save unlocked key in this browser**
+  and enter a note and password. Keep a separate encrypted file backup
+  before clearing browser data. See [key storage and recovery](docs/payment-signing.md).
 - Click **Sign invoice** in that dialog or use a signature frame. Place
   `{{signature.proof}}` in a text frame to let recipients copy a complete
   verification block from the PDF into the [offline verifier](verify.html).
@@ -153,6 +161,8 @@ transfer and signature shortcodes with disposable keys and a mock clipboard.
 Run `CHROMIUM=/path/to/chromium node tests/browser-proof.cjs` with Poppler's
 `pdftotext` on your PATH to check offline verification from an actual PDF.
 Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom mappings across XML export and signing.
+Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
+for seller details, page fields and password-protected key storage and recovery.
 For KoSIT use the steps in the XRechnung documentation. Do not assume tax/legal compliance beyond the
 documented test profile: German domestic EUR invoices, 7/19% VAT and bank
 transfer. No credit notes, reverse charge, VAT exemptions or foreign invoices

@@ -14,7 +14,7 @@ const numberPattern = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 const bareName = /^[a-z_][a-z0-9_.]*$/i;
 
 function lex(source) {
-  const pattern = /\s+|\{\{\s*(?:(?:seller|buyer|signature)\.)?[a-z]+\s*\}\}|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"[^"]*"|'(?:[^']|'')*'|\$?[a-z_][a-z0-9_.]*(?:\$\d+)?|[-+*/%(),:!]/iy;
+  const pattern = /\s+|\{\{\s*(?:(?:seller|buyer|signature|pages)\.)?[a-z]+\s*\}\}|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|"[^"]*"|'(?:[^']|'')*'|\$?[a-z_][a-z0-9_.]*(?:\$\d+)?|[-+*/%(),:!]/iy;
   const tokens = [];
   let pos = 0;
   while (pos < source.length) {
@@ -287,7 +287,7 @@ const zeroIfEmpty = (result, count) => count ? result : 0;
 const minutes = hours => snapInteger(hours * 60, 1e-9);
 
 export function invoiceField(invoice, key) {
-  if (typeof key !== 'string' || !/^(?:((seller|buyer)\.)?[a-zA-Z]+|signature\.(algo|publicKey|value|payload|payloadCompressed|proof))$/.test(key)) return undefined;
+  if (typeof key !== 'string' || !/^(?:((seller|buyer)\.)?[a-zA-Z]+|pages\.(current|total)|signature\.(algo|publicKey|value|payload|payloadCompressed|proof))$/.test(key)) return undefined;
   let value = invoice;
   for (const part of key.split('.')) {
     if (!value || !Object.hasOwn(value, part)) return undefined;

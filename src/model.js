@@ -11,7 +11,7 @@ export function id(){
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
 export const formats = {A4:[210,297], A5:[148,210], A3:[297,420], Letter:[215.9,279.4]};
-export const partyFields = {name:'Legal name',street:'Street and number',city:'City',postcode:'Postal code',country:'Country code',email:'Email',endpoint:'Electronic address',endpointScheme:'Address scheme code',vatId:'VAT ID',taxId:'Tax number',registrationId:'Legal registration ID',contactName:'Contact person',phone:'Telephone',iban:'IBAN',bic:'BIC'};
+export const partyFields = {name:'Legal name',street:'Street and number',city:'City',postcode:'Postal code',country:'Country code',email:'Email',endpoint:'Electronic address',endpointScheme:'Address scheme',vatId:'VAT ID',taxId:'Tax number',registrationId:'Legal registration ID',identifier:'Seller identifier',contactName:'Contact person',phone:'Telephone',iban:'IBAN',bic:'BIC'};
 export const invoiceFields = {number:'Invoice number',issueDate:'Issue date',dueDate:'Due date',deliveryDate:'Supply or service date',buyerReference:'Buyer reference'};
 const today = () => new Date().toISOString().slice(0,10);
 const blankParty = () => ({...Object.fromEntries(Object.keys(partyFields).map(k=>[k,''])),country:'DE',endpointScheme:'EM'});
@@ -131,7 +131,10 @@ export function readProject(text){
   }
   const i=p.invoice;
   requireCondition(i&&typeof i==='object'&&i.currency==='EUR'&&Object.keys(invoiceFields).every(k=>typeof i[k]==='string'),'Invalid invoice data or unsupported currency.');
-  for(const party of [i.seller,i.buyer])requireCondition(party&&Object.keys(partyFields).every(k=>typeof party[k]==='string'),'Invalid supplier or buyer data.');
+  for(const party of [i.seller,i.buyer]){
+    if(party && typeof party==="object" && party.identifier===undefined)party.identifier="";
+    requireCondition(party&&Object.keys(partyFields).every(k=>typeof party[k]==='string'),'Invalid supplier or buyer data.');
+  }
   if(p.exportSources!==undefined)requireCondition(Array.isArray(p.exportSources)&&p.exportSources.every(validSource),'Invalid export sources.');
   migrateTables(p,id);
   return p;

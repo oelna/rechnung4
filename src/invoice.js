@@ -21,7 +21,7 @@ function factor(entry, ref) {
 }
 
 // Signing and XML share the same resolved references and reconciliation.
-function exportLines(source, tables, invoice, checks) {
+export function resolveItemGroup(source, tables, invoice) {
   const cells = mappingCells(sourceRefs(source,tables),tables);
   const entry = ref => tables.find(t=>t.id===ref.tableId).rows.find(r=>r.id===ref.rowId).cells[ref.colId];
   const read = ref => evaluateCell(tables,ref.tableId,ref.rowId,ref.colId,invoice);
@@ -60,11 +60,10 @@ function exportLines(source, tables, invoice, checks) {
     }
     lines.push(line);
   }
-  checks.push({cells,lines:source.invoiceWide ? null : lines});
-  return lines;
+  return {cells,lines,invoiceWide:source.invoiceWide};
 }
 
-function checkTotals(cells,expected,tables,invoice) {
+export function checkTotals(cells,expected,tables,invoice) {
   for (const key of ['subtotal','vat','total']) {
     if (!cells[key]) continue;
     const {tableId,rowId,colId}=cells[key][0];
@@ -75,9 +74,10 @@ function checkTotals(cells,expected,tables,invoice) {
   }
 }
 export function invoiceFromProject(project){
-  const tables=tableFrames(project),checks=[];
-  const lines=(project.exportSources || []).flatMap(source=>exportLines(source,tables,project.invoice,checks));
-  for (const check of checks) checkTotals(check.cells,invoiceTotals({lines:check.lines ?? lines}),tables,project.invoice);
+  const tables=tableFrames(project);
+  const groups=(project.exportSources || []).map(source=>resolveItemGroup(source,tables,project.invoice));
+  const lines=groups.flatMap(group=>group.lines);
+  for (const group of groups) checkTotals(group.cells,invoiceTotals({lines:group.invoiceWide ? lines : group.lines}),tables,project.invoice);
   return {...project.invoice,lines};
 }
 export function invoiceTotals(invoice){

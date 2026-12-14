@@ -1,8 +1,22 @@
 # XRechnung export (first supported profile)
 
 The exporter creates UBL 2.1 using the standard XRechnung 3.0 profile. It is
-separate from page layout. Open **Export → XRechnung mapping** or choose
-**XRechnung mapping** in **Signing**. Both use the same project settings.
+separate from page layout. Open **XRechnung mapping** from **Invoice data**,
+**Export** or **Signing**. All three use the same project settings.
+
+### Seller identification and electronic addresses
+
+If you have no VAT ID or legal registration ID, enter the seller's tax
+number and a seller identifier that the buyer recognizes, such as a
+supplier number agreed with them. The exporter uses separate XML fields
+for [tax registration](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-S-02/)
+and [supplier identification](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-tc434/BR-CO-26/).
+The identifier is available in the layout as `{{seller.identifier}}`.
+
+Both parties can use email (EM) or a 13-digit Global Location Number
+(0088). The exporter checks the [GLN check digit](https://docs.peppol.eu/poacc/billing/3.0/rules/ubl-peppol/PEPPOL-COMMON-R040/).
+The buyer can also use a Leitweg-ID (0204). Only email addresses fall
+back to the contact email. Ask the buyer for their routing details.
 
 ### Mapping invoice data
 
@@ -27,7 +41,8 @@ separate from page layout. Open **Export → XRechnung mapping** or choose
 6. Use **Add item group** for additional tables or disconnected ranges.
    By default each group's totals check just that group. Select **These
    totals cover all item groups** for a combined invoice summary. Check
-   the preview and choose **Apply mapping**. Changes to the signed values
+   count and net amount in the group heading and the values beside the
+   hourly rate and totals. Choose **Apply mapping**. Changes to the signed values
    require a new signature.
 
 The project stores links in `exportSources` using table, row and column IDs.

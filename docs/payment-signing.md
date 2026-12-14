@@ -18,6 +18,33 @@ applies in the editor, preview and print. Check the finished layout with your sc
 
 ## Ed25519 integrity stamp
 
+### Saving and recovering keys
+
+Keys stay in memory until you lock the key or reload the page. Saving
+is optional and independent of invoice projects.
+
+1. Open **Signing**, generate or import a key, then expand **Save unlocked
+   key in this browser**. Add a recognizable note, set a unique password
+   of at least 12 characters and confirm it. Select **Save in browser**.
+2. On the next visit, select the saved key by note and public key prefix,
+   enter its password and choose **Unlock saved key**. Check the full public
+   key before signing. **Lock key** leaves the saved copy in place.
+3. Choose **Download backup** to save an encrypted JSON file for the selected
+   key. Its password is the one used when saving. Keep the file separate
+   from the browser and the password somewhere safe. The note stays in the
+   browser. **Export encrypted backup** also lets you create a file directly
+   from an unlocked key using a new password.
+4. To recover a key, enter the file's password under **Encrypted backup**,
+   select **Unlock backup** and choose the JSON file. Save it again in the
+   browser if desired.
+
+The browser stores the encrypted private key, the public key and a readable
+note in local storage for this site and browser profile. Keep secrets out
+of notes. Clearing site data or deleting a saved key removes that copy.
+The app cannot recover a lost password. Only unlock keys in a trusted
+copy of the editor. Scripts running on the site could access a key while
+it is unlocked.
+
 ### Moving a key
 
 Open **Signing** next to **Invoice data**. The unlocked key's public string uses

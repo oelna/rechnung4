@@ -174,12 +174,24 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 /* Give the final empty line a line box without altering saved or copied text. */
 .frame .trailing-newline::after{content:"\200b"}
 
-#mapping-form footer{position:sticky;bottom:-14px;background:var(--panel);border-top:1px solid var(--edge);padding:12px 0 14px;justify-content:space-between}
+#mapping-form footer{position:sticky;bottom:-14px;background:var(--panel);border-top:1px solid var(--edge);padding:12px 0 14px;justify-content:flex-end}
 #mapping-form footer button{flex:none}
 #mapping-form input{font-family:ui-monospace,monospace}
 #mapping-form details summary{color:var(--accent);font-size:12px}
 #mapping-form fieldset{min-width:0}
 #mapping-form .totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-#mapping-status,#mapping-tables{color:var(--accent);overflow-wrap:anywhere}
-#mapping-status.bad{color:#ff9dad}
+#mapping-tables{color:var(--accent);overflow-wrap:anywhere}
+#mapping-form .mapping-error{color:#ff9dad}
+#mapping-form .mapping-error:empty{display:none}
 #mapping-form .field-inline[hidden]{display:none}
+.frame td,.frame th{vertical-align:top}
+.dot:not([hidden]){display:inline-block;width:6px;height:6px;border-radius:50%;align-self:center;flex:none}
+.dot.missing{background:#ff8997}
+.dot.filled{background:#70d7a1}
+#invoice-fields .cols{align-items:start}
+#invoice-fields .field>span:not(.field-label){color:var(--muted);font-size:11px}
+#invoice-form footer{position:sticky;bottom:-14px;background:var(--panel);padding:10px 0 14px;border-top:1px solid var(--edge)}
+#key-panel details{margin:8px 0}
+#key-panel summary{color:var(--accent)}
+#key-panel select{min-width:0;text-overflow:ellipsis}
+#key-panel fieldset{min-width:0}

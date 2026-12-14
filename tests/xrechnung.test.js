@@ -63,3 +63,16 @@ test('rejects unsupported country, quantity, unit, missing delivery date and for
   invo.lines[1].description = 'bad\u0001text';
   assert.equal(validateInvoice(invo).length, 6);
 });
+
+test('GLN endpoint check digits and scheme-specific email fallback', () => {
+  const invo=fresh();
+  invo.seller.endpointScheme='0088';
+  invo.seller.endpoint='4000001000005';
+  assert.match(buildXRechnung(invo),/schemeID="0088">4000001000005</);
+  invo.seller.endpoint='4000001000006';
+  assert.match(validateInvoice(invo).join(' '),/Global Location Number/);
+  invo.seller.endpoint='';
+  assert.match(validateInvoice(invo).join(' '),/Global Location Number/);
+  invo.seller.endpointScheme='EM';
+  assert.deepEqual(validateInvoice(invo),[]);
+});
