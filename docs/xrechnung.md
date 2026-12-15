@@ -1,8 +1,8 @@
 # XRechnung export (first supported profile)
 
 The exporter creates UBL 2.1 using the standard XRechnung 3.0 profile. It is
-separate from page layout. Open **XRechnung mapping** from **Invoice data**,
-**Export** or **Signing**. All three use the same project settings.
+separate from page layout. Open **XRechnung mapping** from **Invoice data**
+or **Export**. Signing uses the same mapping as XML export.
 
 ### Seller identification and electronic addresses
 

@@ -81,6 +81,9 @@ origin; use one consistent URL. This server is only for local use.
   **Projects** also creates, opens and deletes browser-saved invoices. Export
   native JSON backups regularly: clearing browser storage removes local projects. A duplicate
   import is opened as a new project rather than replacing the saved one.
+- Scroll past either side of the page or below the last page to position
+  the document in the canvas. Select a page in **Pages** to center it
+  horizontally. The extra space only appears on screen.
 - **Preview** in the top bar toggles a clean document view, hiding panels,
   frame outlines, selection handles, grid and margin guides. The highlighted
   button exits preview and restores the editor with its previous selection
@@ -109,14 +112,12 @@ origin; use one consistent URL. This server is only for local use.
   and `Invoice {{number}}`. The editor requires an IBAN and requires a BIC
   only for non-EEA IBANs. Verify the amount, recipient and IBAN in the
   payment app against the invoice before sending.
-- Open **Signing** next to **Invoice data** to generate an Ed25519 key, import a file,
-  paste a private key, or unlock an encrypted backup. **Show private key**
-  reveals an unencrypted PKCS#8 PEM for copying. The key stays unlocked in
-  the current tab until you lock it or reload. The editor excludes the
-  private key from projects.
-- To keep a key across reloads, expand **Save unlocked key in this browser**
-  and enter a note and password. Keep a separate encrypted file backup
-  before clearing browser data. See [key storage and recovery](docs/payment-signing.md).
+- Open **Signing** and expand **Load a saved key** or **Import or generate a key**.
+  The unlocked key stays in this tab until you lock it or reload. Projects
+  exclude private keys.
+- To keep an unlocked key across visits, expand **Save current key in this browser**
+  and enter a note and password. **Export current key** lets you download an
+  encrypted file or reveal the private PEM. See [key storage and recovery](docs/payment-signing.md).
 - Click **Sign invoice** in that dialog or use a signature frame. Place
   `{{signature.proof}}` in a text frame to let recipients copy a complete
   verification block from the PDF into the [offline verifier](verify.html).
@@ -168,6 +169,7 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-proof.cjs` with Poppler's
 Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom mappings across XML export and signing.
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
+Run `tests/browser-viewport.cjs` for canvas scrolling, zoom and print layout.
 Run `tests/browser-dialogs.cjs` with the same setup to check dragging,
 collapsing and retaining drafts in nested dialogs.
 For KoSIT use the steps in the XRechnung documentation. Do not assume tax/legal compliance beyond the

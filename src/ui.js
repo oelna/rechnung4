@@ -118,9 +118,9 @@ function persist(msg='Saved in this browser'){
 function change(msg){if(project.signature)signatureStatus='';persist(msg);draw();if(project.signature)checkSignature();}
 function select(p,frame=null,cell=null,keepScroll=false){
   page=p;selected=frame;cellSelection=cell;draw();
-  if(!keepScroll)document.getElementById('slot-'+p.id)?.scrollIntoView({block:'nearest'});
+  if(!keepScroll)document.getElementById('slot-'+p.id)?.scrollIntoView({block:'nearest',inline:'center'});
 }
-function pickProject(p){project=p;page=p.pages[0];selected=null;cellSelection=null;signatureStatus='';change('Opened '+p.name);}
+function pickProject(p){project=p;page=p.pages[0];selected=null;cellSelection=null;signatureStatus='';canvasWidth=0;change('Opened '+p.name);}
 function newFrame(type){
   let f;
   if(type==='text')f=makeText('Text frame','Edit this text in Properties.',16,26,82,27);
@@ -413,8 +413,31 @@ function renderSignature(frame){
   return node;
 }
 const renderers={text:renderText,table:renderTable,girocode:renderQR,signature:renderSignature};
+let canvasWidth=0;
+function centerCanvas(){
+  const viewport=$('#viewport'), slot=$('#artboards .slot');
+  if(!slot || !viewport.clientWidth || !slot.offsetWidth)return false;
+  const sheet=slot.getBoundingClientRect(), view=viewport.getBoundingClientRect();
+  viewport.scrollLeft+=sheet.left+sheet.width/2-view.left-viewport.clientWidth/2;
+  return true;
+}
+// A hidden tab or embedding panel can have no scroll range at startup.
+// Stop observing after the first visible layout so later edits keep the user's pan.
+const initialLayout=new ResizeObserver(()=>{
+  if(centerCanvas())initialLayout.disconnect();
+});
 function drawCanvas(){
   const boards=$('#artboards'),tables=tableFrames(project);
+  const viewport=$('#viewport');
+  const width=Math.max(...project.pages.map(p=>p.width))*zoom;
+  // With half a viewport of space on each side, scrollLeft measures the
+  // position under the viewport centre relative to the widest page.
+  let anchor=.5;
+  if(canvasWidth && width!==canvasWidth){
+    const range=viewport.scrollWidth-viewport.clientWidth;
+    // Keep pixel rounding from accumulating over repeated zoom changes.
+    if(range>0 && Math.abs(viewport.scrollLeft-range/2)>1)anchor=viewport.scrollLeft/range;
+  }
   boards.classList.toggle('grid',$('#grid').checked);
   boards.replaceChildren(...project.pages.map((p,i)=>{
     const slot=el('div',{class:'slot',id:'slot-'+p.id});
@@ -439,6 +462,13 @@ function drawCanvas(){
     }
     slot.append(el('span',{class:'sheet-title'},'PAGE '+String(i+1).padStart(2,'0')),sheet);return slot;
   }));
+  if(!canvasWidth){
+    viewport.scrollTop=0;
+    centerCanvas();
+  }else if(width!==canvasWidth){
+    viewport.scrollLeft=anchor*(viewport.scrollWidth-viewport.clientWidth);
+  }
+  canvasWidth=width;
   setupPrint(project.pages);
   showReferences();
 }
@@ -683,15 +713,17 @@ function openKeys(){
 }
 $('#key-dialog').addEventListener('close',()=>$('#key-panel').replaceChildren());
 
-function renderKeyDialog(){
+function renderKeyDialog(showSignature=false){
   const panel=$('#key-panel'), pair=keys;
   const notice=el('p',{role:'status'},pair?'A key is unlocked in this tab. It is not stored in your project.':'No key is unlocked.');
   const current=()=>notice.isConnected&&$('#key-dialog').open;
   const report=message=>{notice.textContent=message;notice.scrollIntoView({block:'nearest'});};
-  const pass=el('input',{type:'password',id:'key-password',autocomplete:'new-password'});
-  const paste=el('input',{type:'password',id:'key-paste',autocomplete:'off',spellcheck:'false',maxlength:4096,placeholder:'-----BEGIN PRIVATE KEY-----…'});
-  const activeKey=el('div',{});
-  const revealed=el('div',{});
+  const password=(autocomplete='off')=>el('input',{type:'password',autocomplete});
+  const section=(title,expanded,...children)=>{
+    const details=el('details',{},el('summary',{},title),el('div',{class:'key-content'},...children));
+    details.open=expanded;
+    return details;
+  };
   const readout=(label,value,multiline=false)=>{
     const attrs={value,readonly:true,spellcheck:'false',autocomplete:'off','aria-label':label};
     const field=multiline?el('textarea',{...attrs,rows:3}):el('input',attrs);
@@ -701,24 +733,6 @@ function renderKeyDialog(){
     },{'aria-label':'Copy '+label.toLowerCase()});
     return el('div',{class:'key-readout'},ctrl(label,field),copy);
   };
-  if(pair){
-    const publicBox=el('div',{});
-    const reveal=check('Show private key',false,async enabled=>{
-      revealed.replaceChildren();
-      if(!enabled)return;
-      try{
-        const pem=await signing.privateSigningKey(pair);
-        if(current()&&$('input',reveal).checked)revealed.replaceChildren(
-          readout('Private key',pem,true),
-          el('p',{},'This is an unencrypted PKCS#8 PEM. Anyone with a copy can sign with this key.'));
-      }catch(error){$('input',reveal).checked=false;report(error.message);}
-    });
-    activeKey.append(publicBox,reveal,revealed);
-    signing.publicSigningKey(pair).then(value=>{
-      if(current())publicBox.replaceChildren(readout('Public key',value));
-    }).catch(error=>report(error.message));
-  }
-
   async function replaceKey(load){
     try{
       const next=await load();
@@ -726,132 +740,173 @@ function renderKeyDialog(){
       if(pair&&!confirm('Replace the unlocked key in this tab? Save a backup first. You will lose access to the current key unless you have a copy.'))return;
       keys=next;
       renderKeyDialog();drawProperties();
-    }catch(error){report(error.message);}
+    }catch(error){if(current())report(error.message);}
   }
-  function browserKeys(){
-    const section=el('fieldset',{},el('legend',{},'Keys saved in this browser'));
-    const prefix='invoice-studio:signing-key:v1:';
-    const saved=new Map();
-    try{
-      for(const name of Object.keys(localStorage).filter(name=>name.startsWith(prefix))){
-        try{
-          const {note,backup}=JSON.parse(localStorage.getItem(name));
-          if(typeof note!=='string'||!backup?.publicKey||prefix+backup.publicKey!==name)throw Error();
-          saved.set(backup.publicKey,{note,backup});
-        }catch{section.append(el('p',{class:'error'},'A stored key could not be read. Restore it from a backup.'));}
-      }
-    }catch{
-      section.append(el('p',{},'Browser storage is unavailable. You can still use a backup file.'));
-      return section;
+
+  const prefix='invoice-studio:signing-key:v1:';
+  const saved=new Map();
+  let storageAvailable=true;
+  const warnings=[];
+  try{
+    for(const name of Object.keys(localStorage).filter(name=>name.startsWith(prefix))){
+      try{
+        const {note,backup}=JSON.parse(localStorage.getItem(name));
+        if(typeof note!=='string'||!backup?.publicKey||prefix+backup.publicKey!==name)throw Error();
+        saved.set(backup.publicKey,{note,backup});
+      }catch{warnings.push('A stored key could not be read. Restore it from a backup.');}
     }
-    const choose=el('select',{'aria-label':'Saved key'},...Array.from(saved,([key,{note}])=>el('option',{value:key},note+' · '+key.slice(0,10)+'…')));
-    const password=el('input',{type:'password',autocomplete:'off'});
-    if(saved.size){
-      const unlock=()=>replaceKey(async()=>{
-        const {backup}=saved.get(choose.value);
-        const value=password.value;
-        password.value='';
-        if(!value)throw Error('Enter the saved key password.');
-        try{return await signing.unlockSigningKey(backup,value);}
-        catch{throw Error('Could not unlock this key. Check your password and selected key.');}
-      });
-      password.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();unlock();}};
-      choose.onchange=()=>{password.value='';};
-      section.append(cols(ctrl('Saved key',choose),ctrl('Saved key password',password)),
-        row(btn('Unlock saved key',unlock),
-          btn('Download backup',()=>download('signing-key-'+choose.value.slice(0,10)+'.json',JSON.stringify(saved.get(choose.value).backup,null,2),'application/json')),
-          btn('Delete saved key',()=>{
-            const key=choose.value;
-            if(!confirm('Delete “'+saved.get(key).note+'” from this browser? Keep a backup first. This cannot be undone.'))return;
-            try{
-              localStorage.removeItem(prefix+key);
-              renderKeyDialog();
-            }catch{report('Could not remove the saved key from this browser.');}
-          },{class:'danger'})));
-    }else if(!pair)section.append(el('p',{},'No saved keys. Import or generate a key to save it here.'));
-    if(pair){
-      const note=el('input',{maxlength:100,autocomplete:'off',placeholder:'Studio invoices'});
-      const newPassword=el('input',{type:'password',autocomplete:'new-password'});
-      const repeat=el('input',{type:'password',autocomplete:'new-password'});
-      const save=btn('Save in browser',async()=>{
-        if(save.disabled)return;
-        const label=note.value.trim();
-        if(!label)return report('Enter a note to identify the key.');
-        if(newPassword.value!==repeat.value)return report('The two passwords do not match.');
-        save.disabled=note.disabled=newPassword.disabled=repeat.disabled=true;
-        try{
-          const backup=await signing.encryptSigningKey(pair,newPassword.value);
-          if(!current()||keys!==pair)return;
-          const name=prefix+backup.publicKey;
-          if(localStorage.getItem(name)!==null&&!confirm('Replace the saved copy of this key with the new note and password?'))return;
-          localStorage.setItem(name,JSON.stringify({note:label,backup}));
-          renderKeyDialog();
-        }catch(error){report('Could not save this key. '+error.message);}
-        finally{save.disabled=note.disabled=newPassword.disabled=repeat.disabled=false;}
-      },{class:'primary'});
-      const options=el('details',{},el('summary',{},'Save unlocked key in this browser'),
-        el('p',{},'The note and public key are visible. Only the private key is encrypted. Use a unique password of at least 12 characters. Lost passwords cannot be recovered.'),
-        ctrl('Key note',note),cols(ctrl('New key password',newPassword),ctrl('Confirm key password',repeat)),save);
-      section.append(options);
-      signing.publicSigningKey(pair).then(key=>{
-        if(!current()||!saved.has(key))return;
-        const label=saved.get(key).note;
-        choose.value=key;
-        note.value=label;
-        notice.textContent='Unlocked in this tab · '+label;
-      }).catch(error=>report(error.message));
+  }catch{
+    storageAvailable=false;
+    warnings.push('Browser storage is unavailable. You can still use a backup file.');
+  }
+  const choose=el('select',{'aria-label':'Saved key'},...Array.from(saved,([key,{note}])=>el('option',{value:key},note+' · '+key.slice(0,10)+'…')));
+  const note=el('input',{maxlength:100,autocomplete:'off',placeholder:'Studio invoices'});
+  const publicBox=el('div',{});
+  if(pair)signing.publicSigningKey(pair).then(key=>{
+    if(!current())return;
+    publicBox.replaceChildren(readout('Public key',key));
+    if(saved.has(key)){
+      choose.value=key;
+      note.value=saved.get(key).note;
+      notice.textContent='Unlocked in this tab · '+note.value;
     }
-    if(saved.size||pair)section.append(el('p',{},'Clearing site data removes these keys. Download an encrypted backup to restore a key later or move it to another browser.'));
-    return section;
-  }
-  function fileInput(accept,load){
-    return el('input',{type:'file',accept,hidden:true,onchange:e=>{
-      const file=e.target.files[0];
-      e.target.value='';
-      if(!file)return;
-      if(file.size>100_000)return report('Signing key file is too large.');
-      replaceKey(async()=>load(await file.text()));
-    }});
-  }
-  const pemInput=fileInput('.pem,.key,text/plain',text=>signing.importSigningKey(text));
-  const backupInput=fileInput('.json,application/json',text=>{
-    let backup;
-    try{backup=JSON.parse(text);}catch{throw Error('Choose an encrypted signing key backup in JSON format.');}
-    return signing.unlockSigningKey(backup,pass.value);
-  });
-  const importPasted=()=>{
-    const pem=paste.value;
-    paste.value='';
-    replaceKey(()=>signing.importSigningKey(pem));
-  };
-  paste.addEventListener('keydown',e=>{if(e.key==='Enter')importPasted();});
-  const signed=signatureStatus==='valid';
-  panel.replaceChildren(
-    notice,activeKey,
-    row(btn('Sign invoice',async()=>{
-        try{await signCurrentInvoice();if(current())renderKeyDialog();}
-        catch(error){report(error.message);}
-      },{class:'primary',disabled:!pair}),
-      btn('XRechnung mapping',()=>{$('#key-dialog').close();openMapping();}),
-      btn('Generate new key',()=>replaceKey(()=>signing.generateSigningKey())),
-      btn('Lock key',()=>{keys=null;renderKeyDialog();drawProperties();},{disabled:!pair})),
-    browserKeys(),
-    el('fieldset',{},el('legend',{},'Import Ed25519 private key'),
-      ctrl('Paste an unencrypted PKCS#8 PEM',paste),
-      row(btn('Use pasted key',importPasted),btn('Import Ed25519 PEM',()=>pemInput.click())),pemInput),
-    el('fieldset',{},el('legend',{},'Encrypted backup'),
-      el('p',{},'To restore a file, enter its password and choose Unlock backup. To export the unlocked key, choose a password of at least 12 characters.'),
-      ctrl('Passphrase for encrypted backup',pass),
-      row(btn('Unlock backup',()=>{if(!pass.value)return report('Enter the passphrase first.');backupInput.click();}),
-        btn('Export encrypted backup',async()=>{
+  }).catch(error=>report(error.message));
+
+  function loadSavedKey(){
+    const pass=password();
+    const unlock=()=>replaceKey(async()=>{
+      const {backup}=saved.get(choose.value);
+      const value=pass.value;
+      pass.value='';
+      if(!value)throw Error('Enter the saved key password.');
+      try{return await signing.unlockSigningKey(backup,value);}
+      catch{throw Error('Could not unlock this key. Check your password and selected key.');}
+    });
+    pass.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();unlock();}};
+    choose.onchange=()=>{pass.value='';};
+    return section('Load a saved key',!pair,
+      cols(ctrl('Saved key',choose),ctrl('Saved key password',pass)),
+      row(btn('Unlock saved key',unlock,{class:'primary'}),
+        btn('Download saved copy',()=>download('signing-key-'+choose.value.slice(0,10)+'.json',JSON.stringify(saved.get(choose.value).backup,null,2),'application/json')),
+        btn('Delete saved key',()=>{
+          const key=choose.value;
+          if(!confirm('Delete “'+saved.get(key).note+'” from this browser? Keep a backup first. This cannot be undone.'))return;
           try{
-            const backup=await signing.encryptSigningKey(pair,pass.value);
-            if(!current())return;
-            download('invoice-signing-key.encrypted.json',JSON.stringify(backup,null,2),'application/json');
-            report('Encrypted backup downloaded. Keep it separate from invoice projects.');pass.value='';
-          }catch(error){report(error.message);}
-        },{disabled:!pair})),backupInput),
-    el('fieldset',{},el('legend',{},'Invoice signature'),
+            localStorage.removeItem(prefix+key);
+            renderKeyDialog();
+          }catch{report('Could not remove the saved key from this browser.');}
+        },{class:'danger'})),
+      el('p',{},'The downloaded copy uses the selected key’s existing password.'));
+  }
+
+  function importOrGenerate(){
+    const paste=el('input',{type:'password',id:'key-paste',autocomplete:'off',spellcheck:'false',maxlength:4096,placeholder:'-----BEGIN PRIVATE KEY-----…'});
+    const pass=password();
+    function fileInput(accept,load){
+      return el('input',{type:'file',accept,hidden:true,onchange:e=>{
+        const file=e.target.files[0];
+        e.target.value='';
+        if(!file)return;
+        if(file.size>100_000)return report('Signing key file is too large.');
+        replaceKey(async()=>load(await file.text()));
+      }});
+    }
+    const pemInput=fileInput('.pem,.key,text/plain',text=>signing.importSigningKey(text));
+    const backupInput=fileInput('.json,application/json',text=>{
+      let backup;
+      try{backup=JSON.parse(text);}catch{throw Error('Choose an encrypted signing key backup in JSON format.');}
+      const value=pass.value;
+      pass.value='';
+      return signing.unlockSigningKey(backup,value);
+    });
+    const importPasted=()=>{
+      const pem=paste.value;
+      paste.value='';
+      replaceKey(()=>signing.importSigningKey(pem));
+    };
+    paste.onkeydown=e=>{if(e.key==='Enter')importPasted();};
+    return section('Import or generate a key',!pair&&!saved.size,
+      row(btn('Generate new key',()=>replaceKey(()=>signing.generateSigningKey()),{class:'primary'}),
+        btn('Import Ed25519 PEM',()=>pemInput.click()),pemInput),
+      el('div',{class:'key-readout'},ctrl('Paste an unencrypted PKCS#8 PEM',paste),btn('Use pasted key',importPasted)),
+      el('div',{class:'key-readout'},ctrl('Encrypted file password',pass),
+        btn('Import encrypted file',()=>{if(!pass.value)return report('Enter the file password first.');backupInput.click();})),backupInput);
+  }
+
+  function saveCurrentKey(){
+    const newPassword=password('new-password'),repeat=password('new-password');
+    const save=btn('Save in browser',async()=>{
+      if(save.disabled)return;
+      const label=note.value.trim();
+      if(!label)return report('Enter a note to identify the key.');
+      if(newPassword.value!==repeat.value)return report('The two passwords do not match.');
+      save.disabled=note.disabled=newPassword.disabled=repeat.disabled=true;
+      try{
+        const backup=await signing.encryptSigningKey(pair,newPassword.value);
+        if(!current()||keys!==pair)return;
+        const name=prefix+backup.publicKey;
+        if(localStorage.getItem(name)!==null&&!confirm('Replace the saved copy of this key with the new note and password?'))return;
+        localStorage.setItem(name,JSON.stringify({note:label,backup}));
+        renderKeyDialog();
+      }catch(error){if(current())report('Could not save this key. '+error.message);}
+      finally{save.disabled=note.disabled=newPassword.disabled=repeat.disabled=false;}
+    },{class:'primary'});
+    return section('Save current key in this browser',false,
+      ctrl('Key note',note),cols(ctrl('New key password',newPassword),ctrl('Confirm key password',repeat)),
+      el('p',{},'Use at least 12 characters. The note and public key stay visible. Clearing site data removes saved keys.'),save);
+  }
+
+  function exportCurrentKey(){
+    const pass=password('new-password');
+    const revealed=el('div',{});
+    const reveal=check('Show private key',false,async enabled=>{
+      revealed.replaceChildren();
+      if(!enabled)return;
+      try{
+        const pem=await signing.privateSigningKey(pair);
+        if(current()&&$('input',reveal).checked)revealed.replaceChildren(
+          readout('Private key',pem,true),
+          el('p',{},'Anyone with this unencrypted PKCS#8 PEM can sign with your key.'));
+      }catch(error){$('input',reveal).checked=false;report(error.message);}
+    });
+    const exportFile=btn('Export encrypted file',async()=>{
+      try{
+        const backup=await signing.encryptSigningKey(pair,pass.value);
+        if(!current())return;
+        download('invoice-signing-key.encrypted.json',JSON.stringify(backup,null,2),'application/json');
+        pass.value='';
+        report('Encrypted key downloaded. Keep the password somewhere safe.');
+      }catch(error){if(current())report(error.message);}
+    });
+    const details=section('Export current key',false,
+      el('p',{},'Choose a password of at least 12 characters for this file. You can restore it in another browser.'),
+      el('div',{class:'key-readout'},ctrl('New file password',pass),exportFile),reveal,revealed);
+    details.ontoggle=()=>{
+      if(details.open)return;
+      $('input',reveal).checked=false;
+      revealed.replaceChildren();
+      pass.value='';
+    };
+    return details;
+  }
+
+  const signed=signatureStatus==='valid';
+  const signatureLabel=el('span',{},el('span',{},'Invoice signature'),
+    el('span',{class:'signature-state'},signed?'Verified':project.signature?'Needs verification':'Unsigned'));
+  const actions=row(btn('Sign invoice',async()=>{
+    try{await signCurrentInvoice();if(current())renderKeyDialog(true);}
+    catch(error){report(error.message);}
+  },{class:'primary'}),btn('Lock key',()=>{keys=null;renderKeyDialog();drawProperties();},{
+    title:'Forget the unlocked key in this tab. Saved keys and signatures stay intact. An unsaved key will be lost.'
+  }));
+  panel.replaceChildren(
+    el('div',{class:'key-actions'},notice,pair?actions:null),
+    publicBox,...warnings.map(text=>el('p',{class:'error'},text)),
+    ...(saved.size?[loadSavedKey()]:[]),
+    importOrGenerate(),
+    ...(pair&&storageAvailable?[saveCurrentKey()]:[]),
+    ...(pair?[exportCurrentKey()]:[]),
+    section(signatureLabel,showSignature,
       el('p',{},signed?'Verified against the current invoice data.':project.signature?'This signature needs verification or re-signing.':'This invoice is unsigned.'),
       signed?readout('Invoice public key',project.signature.publicKey):null,
       signed?readout('Signature value',project.signature.signature):null,
@@ -1047,6 +1102,7 @@ document.addEventListener('keydown',e=>{
   Object.assign(selected,constrain(page,selected));change('Frame moved');
 });
 draw();
+initialLayout.observe($('#artboards'));
 if(project.signature)checkSignature();
 if(storageError)status('Browser storage could not be read. Export this project to save changes.',true);
 import('./girocode.js').then(module=>{payment=module;drawCanvas();}).catch(e=>status(e.message,true));

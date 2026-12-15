@@ -23,20 +23,27 @@ applies in the editor, preview and print. Check the finished layout with your sc
 Keys stay in memory until you lock the key or reload the page. Saving
 is optional and independent of invoice projects.
 
-1. Open **Signing**, generate or import a key, then expand **Save unlocked
-   key in this browser**. Add a recognizable note, set a unique password
-   of at least 12 characters and confirm it. Select **Save in browser**.
-2. On the next visit, select the saved key by note and public key prefix,
-   enter its password and choose **Unlock saved key**. Check the full public
-   key before signing. **Lock key** leaves the saved copy in place.
-3. Choose **Download backup** to save an encrypted JSON file for the selected
-   key. Its password is the one used when saving. Keep the file separate
-   from the browser and the password somewhere safe. The note stays in the
-   browser. **Export encrypted backup** also lets you create a file directly
-   from an unlocked key using a new password.
-4. To recover a key, enter the file's password under **Encrypted backup**,
-   select **Unlock backup** and choose the JSON file. Save it again in the
-   browser if desired.
+Open **Signing**. The panel expands **Load a saved key** if a saved
+key is available. Otherwise it opens **Import or generate a key**.
+With a key already unlocked, you can sign immediately.
+
+- **Load a saved key** lets you choose by note and public key prefix.
+  Enter the key's password and select **Unlock saved key**. Check the
+  full public key before signing. **Download saved copy** downloads
+  the selected key with its existing password, even while locked.
+- **Import or generate a key** lets you generate an Ed25519 key, paste
+  or import a private PEM, or restore an encrypted JSON file. To restore
+  one, enter its password and choose **Import encrypted file**.
+- **Save current key in this browser** appears when a key is unlocked.
+  Enter a recognizable note and a unique password of at least 12
+  characters. Confirm the password and choose **Save in browser**.
+- **Export current key** creates a portable file from the unlocked key,
+  including one you have never saved. Set a new file password and select
+  **Export encrypted file**. This leaves any browser password unchanged.
+
+Keep a backup separate from the browser and the password somewhere safe.
+The note stays in the browser. **Lock key** removes the unlocked key from
+this tab and leaves saved copies and existing signatures intact.
 
 The browser stores the encrypted private key, the public key and a readable
 note in local storage for this site and browser profile. Keep secrets out
@@ -48,15 +55,15 @@ it is unlocked.
 ### Moving a key
 
 Open **Signing** next to **Invoice data**. The unlocked key's public string uses
-unpadded base64url. Select **Show private key** to reveal the unencrypted
+unpadded base64url. Under **Export current key**, select **Show private key** to reveal the unencrypted
 Ed25519 PKCS#8 PEM. **Copy** includes both PEM headers. Paste it into the
-private key import field in the other tab and select **Use pasted key**.
+**Import or generate a key** section of the other tab and select **Use pasted key**.
 Compare the public keys to confirm that they match.
 
 Anyone with the private PEM can sign with that key. Use **Export encrypted
-backup** for storage. Hiding the key or closing the dialog removes the
+file** for storage. Hiding the key, collapsing its section or closing the dialog removes the
 revealed PEM from the panel. It does not clear a copy on your clipboard.
-**Lock key** drops the active key pair. A replacement requires confirmation
+Replacing the active key requires confirmation
 when a key is already unlocked. Canceling or importing an invalid key
 leaves the existing pair in place.
 
