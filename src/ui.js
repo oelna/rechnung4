@@ -1,3 +1,4 @@
+import {setupDialog} from './dialogs.js';
 import * as signing from './signing.js';
 import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
@@ -1035,6 +1036,7 @@ $('#print').addEventListener('click',async()=>{
   preparePrintTitle();
   try{window.print();}catch(error){restorePrintTitle();throw error;}
 });
+document.querySelectorAll('dialog').forEach(dialog=>setupDialog(dialog,$('#viewport')));
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));
 document.querySelectorAll('.menu button').forEach(x=>x.addEventListener('click',()=>x.closest('details').open=false));
 document.addEventListener('keydown',e=>{

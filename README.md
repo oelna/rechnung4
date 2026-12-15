@@ -32,6 +32,11 @@ origin; use one consistent URL. This server is only for local use.
   copies formulas that use the selected row, adjusts those references, and
   expands ranges ending immediately above a subtotal. Check the formulas
   after changing the table structure.
+- Drag a dialog by its header. Click the chevron or double-click the title
+  to collapse it to a small bar and inspect the invoice. Scroll the canvas
+  with the mouse wheel, trackpad or arrow keys. Expand the dialog to resume
+  with the same draft and scroll position. With a header button focused,
+  use Alt + arrow keys to move the dialog.
 - Select a page or layer in the left panels. Add a text, table, Girocode or
   signature frame from the tool strip. Drag the selected frame’s blue label to
   move it, or drag its bottom-right corner to resize it. The Properties panel
@@ -163,6 +168,8 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-proof.cjs` with Poppler's
 Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom mappings across XML export and signing.
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
+Run `tests/browser-dialogs.cjs` with the same setup to check dragging,
+collapsing and retaining drafts in nested dialogs.
 For KoSIT use the steps in the XRechnung documentation. Do not assume tax/legal compliance beyond the
 documented test profile: German domestic EUR invoices, 7/19% VAT and bank
 transfer. No credit notes, reverse charge, VAT exemptions or foreign invoices

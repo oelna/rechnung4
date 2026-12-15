@@ -117,11 +117,29 @@ h2{font-size:13px;margin:0;font-weight:650}
 .statusbar #status{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .statusbar #status.bad{color:#ff9dad}
 .statusbar select{padding:2px 5px;margin-left:4px}
-dialog{background:var(--panel);color:var(--fg);border:1px solid #464953;border-radius:9px;width:min(680px,calc(100vw - 24px));max-height:85dvh;padding:14px 18px;box-shadow:0 15px 65px #0009}
+dialog{background:var(--panel);color:var(--fg);border:1px solid #464953;border-radius:9px;width:min(680px,calc(100vw - 24px));max-height:85dvh;padding:0;overflow:hidden;box-shadow:0 15px 65px #0009}
+@media screen{dialog[open]{display:flex;flex-direction:column}}
+.dialog-body{overflow:auto;overscroll-behavior:contain;padding:4px 18px 14px;scroll-padding-bottom:60px}
 dialog::backdrop{background:#0008}
 dialog header,dialog footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:5px 0 9px}
 dialog footer{justify-content:flex-end;margin-top:8px}
-dialog h2{font-size:17px}
+dialog header{flex:none;padding:10px 16px;gap:8px;
+  background:var(--panel);border-bottom:1px solid #373a42;cursor:grab;user-select:none;touch-action:none}
+dialog header:active{cursor:grabbing}
+dialog header::before{content:"";width:10px;height:15px;flex:none;background:radial-gradient(circle,#818794 1px,transparent 1.4px) 0 0/5px 5px}
+dialog h2{font-size:16px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dialog-toggle{display:grid;place-items:center;width:32px;height:32px;padding:0}
+.dialog-toggle::before{content:"";width:8px;height:8px;border-top:1.6px solid;border-left:1.6px solid;transform:translateY(2px) rotate(45deg)}
+.dialog-toggle[aria-expanded=false]::before{transform:translateY(-2px) rotate(225deg)}
+dialog.collapsed,dialog.positioned{margin:0;inset:8px auto auto 8px}
+dialog.collapsed{width:max-content;max-width:calc(100vw - 16px);padding:0;overflow:hidden;box-shadow:0 3px 14px #0005}
+dialog.collapsed header{margin:0;padding:5px 8px;border:0}
+dialog.collapsed h2{font-size:14px;margin-right:8px}
+dialog.collapsed .dialog-body{display:none}
+dialog.positioned::backdrop,dialog.collapsed::backdrop{background:transparent}
+/* A mapping dialog opened from Invoice data should reveal the document below both. */
+#invoice-dialog:has(~ #mapping-dialog[open]){opacity:0}
+#invoice-dialog:has(~ #mapping-dialog[open])::backdrop{background:transparent}
 dialog fieldset{margin:8px 0;border:1px solid var(--edge);border-radius:5px;padding:5px 8px}
 dialog legend{color:#b8d8ff;padding:0 5px}
 #key-panel .key-readout{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px;margin:9px 0}
