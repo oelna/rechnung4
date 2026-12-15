@@ -449,10 +449,13 @@ function drawCanvas(){
   boards.style.setProperty('--page-span',width+'mm');
   boards.classList.toggle('grid',$('#grid').checked);
   boards.style.setProperty('--grid-size',settings.gridSize+'mm');
+  const {marginTop,marginRight,marginBottom,marginLeft}=settings;
+  boards.style.setProperty('--page-margins',`${marginTop}mm ${marginRight}mm ${marginBottom}mm ${marginLeft}mm`);
   boards.replaceChildren(...project.pages.map((p,i)=>{
     const slot=el('div',{class:'slot',id:'slot-'+p.id});
     slot.style.setProperty('--sheet-w',p.width+'mm');slot.style.setProperty('--sheet-h',p.height+'mm');slot.style.setProperty('--zoom',zoom);slot.style.page='sheet'+i;
     const sheet=el('section',{class:'sheet','aria-label':'Canvas page '+(i+1),onclick:()=>select(p,null,null,true)});
+    sheet.classList.toggle('has-margins',marginLeft+marginRight<p.width && marginTop+marginBottom<p.height);
     sheet.inert=preview;
     for(const f of p.frames){
       const isSelected=f===selected;
@@ -1068,8 +1071,12 @@ $('#zoom').addEventListener('change',e=>{
 });
 $('#grid').addEventListener('change',()=>drawCanvas());
 function fillSettings(values){
-  const spacing=(label,name)=>input(label,values[name],null,{type:'number',name,required:true,...spacingLimits});
-  $('#canvas-settings').replaceChildren(spacing('Grid size · mm','gridSize'),spacing('Snap size · mm','snapSize'));
+  const spacing=(label,name)=>input(label+' · mm',values[name],null,{type:'number',name,required:true,...spacingLimits(name)});
+  $('#canvas-settings').replaceChildren(spacing('Grid size','gridSize'),spacing('Snap size','snapSize'));
+  $('#margin-settings').replaceChildren(
+    spacing('Top','marginTop'),spacing('Bottom','marginBottom'),
+    spacing('Left','marginLeft'),spacing('Right','marginRight')
+  );
 }
 $('#settings-open').addEventListener('click',()=>{
   fillSettings(settings);
@@ -1078,8 +1085,7 @@ $('#settings-open').addEventListener('click',()=>{
 $('#settings-reset').addEventListener('click',()=>fillSettings(defaultSettings));
 $('#settings-form').addEventListener('submit',event=>{
   event.preventDefault();
-  const {gridSize,snapSize}=event.currentTarget.elements;
-  settings={...settings,gridSize:gridSize.valueAsNumber,snapSize:snapSize.valueAsNumber};
+  for(const name of Object.keys(defaultSettings))settings[name]=event.currentTarget.elements[name].valueAsNumber;
   $('#settings-dialog').close();
   drawProperties();
   drawCanvas();

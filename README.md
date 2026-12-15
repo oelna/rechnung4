@@ -85,6 +85,11 @@ origin; use one consistent URL. This server is only for local use.
   defaults to 5 mm and snapping for moves and resizes defaults to 1 mm.
   Both accept fractional millimeters and apply to all projects in this
   browser. Use **Grid** and **Snap** to toggle them independently.
+- Set **Page margins** in **Settings** for all projects in this browser.
+  The magenta guides default to 45 mm from the top and 25 mm from the
+  bottom. Purple guides default to 20 mm from each side. **Grid** toggles
+  the guides. They leave frame positions unchanged and appear only when
+  the margins fit on the page.
 - Scroll past either side of the page or below the last page to position
   the document in the canvas. Select a page in **Pages** to center it
   horizontally. The extra space only appears on screen.

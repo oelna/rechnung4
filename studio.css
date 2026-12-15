@@ -71,7 +71,7 @@ h2{font-size:13px;margin:0;font-weight:650}
 .sheet-title{position:absolute;bottom:calc(100% + 3px);left:0;color:#ced3df;font:10px system-ui}
 .sheet{position:relative;overflow:hidden;transform-origin:top left;background:#fff;color:#252730;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:Arial,sans-serif}
 .grid .sheet::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#a6bad62c 1px,transparent 1px),linear-gradient(to bottom,#a6bad62c 1px,transparent 1px);background-size:var(--grid-size) var(--grid-size)}
-.grid .sheet::after{position:absolute;content:"";inset:14mm;border:1px dashed #9ca9bb80;pointer-events:none}
+.grid .sheet.has-margins::after{position:absolute;content:"";inset:var(--page-margins);border:1px solid;border-color:#ff00ff #9933ff;pointer-events:none}
 .frame{position:absolute;z-index:1;outline:1px solid #4d86c338;touch-action:none}
 .frame:hover{outline-color:#4683c9aa}
 .frame.selected{outline:1.5px solid #397fcd;z-index:1}
@@ -119,7 +119,7 @@ h2{font-size:13px;margin:0;font-weight:650}
 #settings-open:hover{background:#343742;color:var(--fg)}
 #settings-dialog:not(.collapsed){width:min(440px,calc(100vw - 24px))}
 #settings-form footer{justify-content:space-between}
-#canvas-settings{gap:16px}
+#settings-form .cols{column-gap:16px}
 .statusbar #status{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .statusbar #status.bad{color:#ff9dad}
 .statusbar select{padding:2px 5px;margin-left:4px}
