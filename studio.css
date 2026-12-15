@@ -60,23 +60,108 @@ h2{font-size:13px;margin:0;font-weight:650}
 .controlbar{flex:none;color:#b6beca;font-size:11px;white-space:nowrap}
 .controlbar div{display:flex;gap:10px}
 .controlbar label{display:flex;align-items:center;gap:3px}
-#viewport{overflow:auto;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 0,#3e4148,#313338 85%)}
-#artboards{display:flex;align-items:center;flex-direction:column;gap:32px}
-@media screen{
-  /* Keep half a viewport on either side, even while the pages are being replaced. */
-  #viewport{container-type:size}
-  #artboards{width:calc(100% + var(--page-span));padding:28px 0 50cqh;min-height:125cqh;overflow:clip}
+#viewport {
+	overflow: auto;
+	min-width: 0;
+	min-height: 0;
+	background: radial-gradient(ellipse at 50% 0, #3e4148, #313338 85%);
 }
-.slot{position:relative;flex:none;box-shadow:0 2px 6px #0005,0 16px 32px #0004}
-.sheet-title{position:absolute;bottom:calc(100% + 3px);left:0;color:#ced3df;font:10px system-ui}
-.sheet{position:relative;overflow:hidden;transform-origin:top left;background:#fff;color:#252730;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:Arial,sans-serif}
-.grid .sheet::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#a6bad62c 1px,transparent 1px),linear-gradient(to bottom,#a6bad62c 1px,transparent 1px);background-size:var(--grid-size) var(--grid-size)}
-.grid .sheet.has-margins::after{position:absolute;content:"";inset:var(--page-margins);border:1px solid;border-color:#FF38FF #A628FF;pointer-events:none}
-.frame{position:absolute;z-index:1;outline:1px solid #2B9BFF;touch-action:none}
-.frame:hover{outline-color:#2B9BFF}
-.frame.selected{outline:1.5px solid #2B9BFF;z-index:1}
-.frame-content{height:100%;width:100%;overflow:hidden}
-.frame-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.19}
+#artboards {
+	display: flex;
+	align-items: center;
+	flex-direction: column;
+	gap: 32px;
+}
+@media screen {
+	/* Keep half a viewport on either side, even while the pages are being replaced. */
+	#viewport {
+		container-type: size;
+	}
+	#artboards {
+		width: calc(100% + var(--page-span));
+		padding: 28px 0 50cqh;
+		min-height: 125cqh;
+		overflow: clip;
+	}
+}
+.slot {
+	position: relative;
+	flex: none;
+	background: #fff;
+	box-shadow:
+		0 2px 6px #0005,
+		0 16px 32px #0004;
+}
+
+.sheet-title {
+	position: absolute;
+	bottom: calc(100% + 3px);
+	left: 0;
+	color: #ced3df;
+	font: 10px system-ui;
+}
+.sheet {
+	position: relative;
+	overflow: hidden;
+	transform-origin: top left;
+	color: #252730;
+	print-color-adjust: exact;
+	-webkit-print-color-adjust: exact;
+	font-family: Arial, sans-serif;
+}
+
+/* The slot already has the zoomed page dimensions. Keep strokes at screen
+   resolution by drawing outside the transform used for the page content. */
+.page-guides {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+	shape-rendering: crispEdges;
+	stroke-width: 1px;
+}
+
+.page-guides > * {
+	vector-effect: non-scaling-stroke;
+}
+
+.page-grid {
+	stroke: #a6bad62c;
+}
+
+.page-margin.horizontal {
+	stroke: #FF38FF;
+}
+
+.page-margin.vertical {
+	stroke: #A628FF;
+}
+
+.frame-guide {
+	stroke: #2B9BFF;
+}
+
+.frame-guide.selected {
+	stroke-width: 1.5px;
+}
+
+.frame {
+	position: absolute;
+	z-index: 1;
+	touch-action: none;
+}
+
+.frame-content {
+	height: 100%;
+	width: 100%;
+	overflow: hidden;
+}
+.frame-text {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	line-height: 1.19;
+}
 .move{position:absolute;top:-20px;left:-1px;height:20px;max-width:100%;font-size:10px;background:#316eb9;border:0;border-bottom-left-radius:0;color:white;cursor:move;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 5px}
 .move:hover{background:#245d9d}
 .grip{position:absolute;bottom:-4px;right:-4px;width:9px;height:9px;border:1px solid #245e9e;background:#fff;padding:0;border-radius:0;cursor:nwse-resize}
@@ -103,6 +188,39 @@ h2{font-size:13px;margin:0;font-weight:650}
 .field-shortcode{font:10px/1.4 ui-monospace,monospace;color:var(--accent);background:var(--well);border-radius:3px;padding:1px 4px;user-select:all}
 .field input,.field select,.field textarea{font-size:12px;width:100%}
 .field textarea{resize:vertical;min-height:93px}
+
+.color-control {
+	display: grid;
+	grid-template-columns: 28px minmax(0, 1fr);
+	gap: 4px;
+}
+
+.color-control input[type='color'] {
+	height: 100%;
+	min-height: 28px;
+	padding: 2px;
+	cursor: pointer;
+}
+
+.color-control input::-webkit-color-swatch-wrapper {
+	padding: 0;
+}
+
+.color-control input[type='text'] {
+	font: 11px ui-monospace, monospace;
+	padding-inline: 5px;
+}
+
+@media (max-width: 980px) {
+	.color-control {
+		grid-template-columns: 22px minmax(0, 1fr);
+	}
+
+	.color-control input[type='text'] {
+		padding-inline: 2px;
+	}
+}
+
 #cell-references:not(:empty){display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 10px}
 #cell-references span{font:11px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;padding:1px 5px;border-radius:4px;border-left:3px solid var(--reference-color);background:color-mix(in srgb,var(--reference-color) 20%,var(--well));color:#fff}
 .mm-control{display:grid;grid-template-columns:minmax(0,1fr) 22px;gap:0 3px}
@@ -175,33 +293,124 @@ dialog legend{color:#b8d8ff;padding:0 5px}
   .docbar,.controlbar{padding-left:4px}
 }
 @media(max-width:660px){body{min-width:620px}.workbench{grid-template-columns:40px 111px minmax(240px,1fr) 214px}}
-@media screen{
-  body:not(.preview) .frame td.referenced{outline:2px solid var(--reference-color);outline-offset:-2px;background:color-mix(in srgb,var(--reference-color) 15%,white)}
-  body.preview{grid-template-rows:58px minmax(0,1fr)}
-  .preview .workbench{grid-template-columns:minmax(0,1fr)}
-  .preview .tools,.preview .left-panel,.preview .inspector,.preview .statusbar,
-  .preview .sheet-title,.preview .move,.preview .grip,.preview .sheet [data-print-hide=true]{display:none!important}
-  .preview .grid .sheet::before,.preview .grid .sheet::after{display:none}
-  .preview .frame,.preview .frame.selected{outline:0;z-index:1}
-  .preview .frame td[data-selected=true]{outline:0;background:none}
-  .preview .frame th[data-selected=true]{outline:0;background:#f1f3f6}
+@media screen {
+	body:not(.preview) .frame td.referenced {
+		outline: 2px solid var(--reference-color);
+		outline-offset: -2px;
+		background: color-mix(in srgb, var(--reference-color) 15%, white);
+	}
+	body.preview {
+		grid-template-rows: 58px minmax(0, 1fr);
+	}
+	.preview .workbench {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.preview .tools,
+	.preview .left-panel,
+	.preview .inspector,
+	.preview .statusbar,
+	.preview .sheet-title,
+	.preview .move,
+	.preview .grip,
+	.preview .sheet [data-print-hide='true'] {
+		display: none !important;
+	}
+	.preview .page-guides {
+		display: none;
+	}
+	.preview .frame td[data-selected='true'] {
+		outline: 0;
+		background: none;
+	}
+	.preview .frame th[data-selected='true'] {
+		outline: 0;
+		background: #f1f3f6;
+	}
 }
-@media print{
-  :root{color-scheme:light;background:#fff;color:#111}
-  body{display:block;height:auto;min-height:0;margin:0}
-  .topbar,.tools,.left-panel,.inspector,.docbar,.controlbar,.statusbar,.sheet-title,.move,.grip,dialog{display:none!important}
-  .workbench,.stage,#viewport,#artboards{display:block;margin:0;padding:0;min-width:0;min-height:0;width:auto;height:auto;overflow:visible;background:none}
-  .slot{margin:0;box-shadow:none;break-after:page}
-  .slot:last-child{break-after:auto}
-  .sheet{transform:none!important}
-  .grid .sheet::before,.grid .sheet::after{display:none}
-  .frame,.frame.selected{outline:0}
-  .frame td[data-selected=true]{outline:0;background:none}
-  .frame th[data-selected=true]{outline:0;background:#f1f3f6}
+@media print {
+	:root {
+		color-scheme: light;
+		background: #fff;
+		color: #111;
+	}
+	body {
+		display: block;
+		height: auto;
+		min-height: 0;
+		margin: 0;
+	}
+	.topbar,
+	.tools,
+	.left-panel,
+	.inspector,
+	.docbar,
+	.controlbar,
+	.statusbar,
+	.sheet-title,
+	.move,
+	.grip,
+	dialog {
+		display: none !important;
+	}
+	.workbench,
+	.stage,
+	#viewport,
+	#artboards {
+		display: block;
+		margin: 0;
+		padding: 0;
+		min-width: 0;
+		min-height: 0;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		background: none;
+	}
+	.slot {
+		margin: 0;
+		box-shadow: none;
+		break-after: page;
+	}
+	.slot:last-child {
+		break-after: auto;
+	}
+	.sheet {
+		transform: none !important;
+	}
+	.page-guides {
+		display: none;
+	}
+	.frame td[data-selected='true'] {
+		outline: 0;
+		background: none;
+	}
+	.frame th[data-selected='true'] {
+		outline: 0;
+		background: #f1f3f6;
+	}
 }
-.slot{width:calc(var(--sheet-w)*var(--zoom));height:calc(var(--sheet-h)*var(--zoom))}
-.sheet{width:var(--sheet-w);height:var(--sheet-h);transform:scale(var(--zoom))}
-@media print{.slot{width:var(--sheet-w)!important;height:var(--sheet-h)!important;break-inside:avoid}.frame.selected{z-index:1}.sheet [data-print-hide=true]{display:none!important}}
+.slot {
+	width: calc(var(--sheet-w) * var(--zoom));
+	height: calc(var(--sheet-h) * var(--zoom));
+}
+.sheet {
+	width: var(--sheet-w);
+	height: var(--sheet-h);
+	transform: scale(var(--zoom));
+}
+@media print {
+	.slot {
+		width: var(--sheet-w) !important;
+		height: var(--sheet-h) !important;
+		break-inside: avoid;
+	}
+	.frame.selected {
+		z-index: 1;
+	}
+	.sheet [data-print-hide='true'] {
+		display: none !important;
+	}
+}
 
 .frame td{white-space:pre-wrap}
 /* Give the final empty line a line box without altering saved or copied text. */

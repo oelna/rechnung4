@@ -2,9 +2,13 @@ import {setupDialog} from './dialogs.js';
 import * as signing from './signing.js';
 import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
-import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, duplicateProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
+import {
+	id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame,
+	createProject, duplicateProject, tableFrames, uniqueTableName, defaultFontFamily,
+	defaultTextColor, isRGBColor, textPadding
+} from './model.js';
 import {loadProjects,saveProjects,importProject,download,loadSettings,saveSettings,defaultSettings,spacingLimits} from './storage.js';
-import {bindFrameDrag,position,constrain,setupPrint,clamp} from './layout.js';
+import {bindFrame, pageGuides, constrain, setupPrint, clamp} from './layout.js';
 import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField,referenceBounds} from './formulas.js';
 import {invoiceFromProject,invoiceTotals,invoiceNumber,resolveItemGroup,checkTotals} from './invoice.js';
 import {durationMinutes,formatDuration} from './duration.js';
@@ -32,7 +36,13 @@ const input=(label,value,update,opts={})=>{
   if(opts.type!=='number'||!label.endsWith('· mm'))return ctrl(label,el('input',{...opts,value,onchange:e=>update(e.target.value)}));
   const fieldId='mm-'+label.toLowerCase().replace(/[^a-z]+/g,'-');
   // Dialog fields use normal form submission. Only live inspector edits redraw on change.
-  const field=el('input',{...opts,id:fieldId,class:'mm-input',step:update?1:'any',value});
+	const field = el('input', {
+		...opts,
+		id: fieldId,
+		class: 'mm-input',
+		step: update && opts.step !== 'any' ? 1 : 'any',
+		value
+	});
   let committing=false;
   const commit=value=>{
     if(!update){field.value=value;return;}
@@ -219,12 +229,18 @@ function resolveTemplate(text,expressions,p){
     return invoiceField(displayFields(p),key)??'';
   });
 }
-function renderText(frame,p,tables){
-  const node=el('div',{class:'frame-content frame-text'});
-  node.style.fontSize=frame.style.size+'pt';
-  node.style.fontWeight=frame.style.bold?'700':'400';
-  node.style.fontStyle=frame.style.italic?'italic':'normal';
-  node.style.textAlign=frame.style.align;
+function applyTextColors(node, style) {
+	node.style.color = style.textColor ?? defaultTextColor;
+	node.style.backgroundColor = style.backgroundColor ?? 'transparent';
+}
+
+function renderText(frame, p, tables) {
+	const node = el('div', {class: 'frame-content frame-text'});
+	applyTextColors(node, frame.style);
+	node.style.fontSize = frame.style.size + 'pt';
+	node.style.fontWeight = frame.style.bold ? '700' : '400';
+	node.style.fontStyle = frame.style.italic ? 'italic' : 'normal';
+	node.style.textAlign = frame.style.align;
   // Format explicit markers before substituting invoice fields, so fields are never markup.
   const expressions=[];
   const source=frame.text.replace(expressionPattern,(_,inline,standalone)=>{
@@ -441,60 +457,90 @@ function centerCanvas(){
 const initialLayout=new ResizeObserver(()=>{
   if(centerCanvas())initialLayout.disconnect();
 });
-function drawCanvas(){
-  const boards=$('#artboards'),tables=tableFrames(project);
-  const viewport=$('#viewport');
-  const width=Math.max(...project.pages.map(p=>p.width))*zoom;
-  // WebKit can reset the scroll position while replaceChildren rebuilds the pages.
-  const left=viewport.scrollLeft,top=viewport.scrollTop;
-  // With half a viewport of space on each side, scrollLeft measures the
-  // position under the viewport centre relative to the widest page.
-  let anchor=.5;
-  if(canvasWidth && width!==canvasWidth){
-    const range=viewport.scrollWidth-viewport.clientWidth;
-    // Keep pixel rounding from accumulating over repeated zoom changes.
-    if(range>0 && Math.abs(left-range/2)>1)anchor=left/range;
-  }
-  boards.style.setProperty('--page-span',width+'mm');
-  boards.classList.toggle('grid',$('#grid').checked);
-  boards.style.setProperty('--grid-size',settings.gridSize+'mm');
-  const {marginTop,marginRight,marginBottom,marginLeft}=settings;
-  boards.style.setProperty('--page-margins',`${marginTop}mm ${marginRight}mm ${marginBottom}mm ${marginLeft}mm`);
-  boards.replaceChildren(...project.pages.map((p,i)=>{
-    const slot=el('div',{class:'slot',id:'slot-'+p.id});
-    slot.style.setProperty('--sheet-w',p.width+'mm');slot.style.setProperty('--sheet-h',p.height+'mm');slot.style.setProperty('--zoom',zoom);slot.style.page='sheet'+i;
-    const sheet=el('section',{class:'sheet','aria-label':'Canvas page '+(i+1),onclick:()=>select(p,null,null,true)});
-    sheet.classList.toggle('has-margins',marginLeft+marginRight<p.width && marginTop+marginBottom<p.height);
-    sheet.inert=preview;
-    for(const f of p.frames){
-      const isSelected=f===selected;
-      const frame=el('div',{class:'frame'+(isSelected?' selected':''),'data-frame':f.id,onclick:e=>{e.stopPropagation();if(!isSelected)select(p,f,null,true);}});
-      const content=renderers[f.type](f,p,tables);
-      content.style.fontFamily=f.style?.fontFamily||defaultFontFamily(f.type);
-      if(f.style?.size)content.style.fontSize=f.style.size+'pt';
-      if(f.style?.lineHeight)content.style.lineHeight=f.style.lineHeight;
-      position(frame,f);frame.append(content);
-      if(isSelected){
-				const move = btn(f.name, () => {}, {class:'move', title:'Drag to move ' + f.name + '. Hold Shift to lock direction.'});
-        const grip=btn('',()=>{}, {class:'grip','aria-label':'Resize '+f.name});
-        frame.append(move,grip);
-      }
-      bindFrameDrag(frame,f,p,()=>selected===f,()=>change('Frame geometry saved'),snapStep);
-      sheet.append(frame);
-    }
-    slot.append(el('span',{class:'sheet-title'},'PAGE '+String(i+1).padStart(2,'0')),sheet);return slot;
-  }));
-  if(!canvasWidth){
-    viewport.scrollTop=0;
-    centerCanvas();
-  }else{
-    viewport.scrollLeft=width===canvasWidth?left:anchor*(viewport.scrollWidth-viewport.clientWidth);
-    viewport.scrollTop=top;
-  }
-  canvasWidth=width;
-  setupPrint(project.pages);
-  showReferences();
+function drawCanvas() {
+	const boards = $('#artboards');
+	const tables = tableFrames(project);
+	const viewport = $('#viewport');
+	const width = Math.max(...project.pages.map(p => p.width)) * zoom;
+	const showGrid = $('#grid').checked;
+
+	// WebKit can reset the scroll position while replaceChildren rebuilds the pages.
+	const left = viewport.scrollLeft;
+	const top = viewport.scrollTop;
+	// With half a viewport of space on each side, scrollLeft measures the
+	// position under the viewport centre relative to the widest page.
+	let anchor = 0.5;
+	if (canvasWidth && width !== canvasWidth) {
+		const range = viewport.scrollWidth - viewport.clientWidth;
+		// Keep pixel rounding from accumulating over repeated zoom changes.
+		if (range > 0 && Math.abs(left - range / 2) > 1) {
+			anchor = left / range;
+		}
+	}
+
+	boards.style.setProperty('--page-span', width + 'mm');
+	boards.replaceChildren(...project.pages.map((p, i) => {
+		const slot = el('div', {class: 'slot', id: 'slot-' + p.id});
+		slot.style.setProperty('--sheet-w', p.width + 'mm');
+		slot.style.setProperty('--sheet-h', p.height + 'mm');
+		slot.style.setProperty('--zoom', zoom);
+		slot.style.page = 'sheet' + i;
+
+		const sheet = el('section', {
+			class: 'sheet',
+			'aria-label': 'Canvas page ' + (i + 1),
+			onclick: () => select(p, null, null, true)
+		});
+		sheet.inert = preview;
+		const guides = pageGuides(p, settings, showGrid);
+
+		for (const f of p.frames) {
+			const isSelected = f === selected;
+			const frame = el('div', {
+				class: isSelected ? 'frame selected' : 'frame',
+				'data-frame': f.id,
+				onclick: event => {
+					event.stopPropagation();
+					if (!isSelected) select(p, f, null, true);
+				}
+			});
+			const content = renderers[f.type](f, p, tables);
+			content.style.fontFamily = f.style?.fontFamily || defaultFontFamily(f.type);
+			if (f.style?.size) content.style.fontSize = f.style.size + 'pt';
+			if (f.style?.lineHeight) content.style.lineHeight = f.style.lineHeight;
+			frame.append(content);
+
+			if (isSelected) {
+				const move = btn(f.name, () => {}, {
+					class: 'move',
+					title: 'Drag to move ' + f.name + '. Hold Shift to lock direction.'
+				});
+				const grip = btn('', () => {}, {
+					class: 'grip',
+					'aria-label': 'Resize ' + f.name
+				});
+				frame.append(move, grip);
+			}
+			bindFrame(frame, f, p, guides, () => change('Frame geometry saved'), snapStep);
+			sheet.append(frame);
+		}
+		const title = el('span', {class: 'sheet-title'}, 'PAGE ' + String(i + 1).padStart(2, '0'));
+		slot.append(title, guides, sheet);
+		return slot;
+	}));
+
+	if (!canvasWidth) {
+		viewport.scrollTop = 0;
+		centerCanvas();
+	} else {
+		viewport.scrollLeft = width === canvasWidth ? left : anchor * (viewport.scrollWidth - viewport.clientWidth);
+		viewport.scrollTop = top;
+	}
+	canvasWidth = width;
+	setupPrint(project.pages);
+	showReferences();
 }
+
 function setCell(frame,r,c,value){
   try{
     r.cells[c.id]=value.startsWith('=')?{value:'',formula:compileFormula(value,tableFrames(project),frame.id)}:{value};
@@ -518,6 +564,82 @@ function fontControls(frame){
     input('Line height',frame.style?.lineHeight??(frame.type==='text'?1.19:frame.type==='table'?1.25:1.3),value=>{if(value!==''&&Number.isFinite(Number(value))){frame.style={...frame.style,lineHeight:clamp(Number(value),.5,5)};change();}},{type:'number',min:.5,max:5,step:'any'}),
     el('p',{},'Enter an installed font name or a comma-separated fallback list. Unavailable fonts use a fallback.'));
 }
+function textAppearance(frame) {
+	const {style} = frame;
+	const transparent = el('input', {type: 'checkbox', checked: !style.backgroundColor});
+
+	// Keep the native color picker and the hex field mounted during live changes.
+	function colorField(label, key, fallback) {
+		const background = key === 'backgroundColor';
+		const picker = el('input', {
+			type: 'color',
+			id: 'frame-' + key,
+			value: style[key] ?? fallback
+		});
+		const hex = el('input', {
+			type: 'text',
+			'aria-label': label + ' hex',
+			spellcheck: 'false',
+			placeholder: background ? 'None' : fallback,
+			value: style[key] ?? (background ? '' : fallback)
+		});
+
+		function setColor(value) {
+			if (selected !== frame) return;
+			hex.value = value ?? '';
+			if (value) picker.value = value;
+			if (background) transparent.checked = !value;
+			if (style[key] === value) return;
+			if (value) style[key] = value;
+			else delete style[key];
+			applyTextColors($('.frame.selected .frame-text'), style);
+			persist('Frame colors saved');
+		}
+
+		const pick = () => setColor(picker.value);
+		picker.addEventListener('input', pick);
+		picker.addEventListener('change', pick);
+		hex.addEventListener('change', () => {
+			const raw = hex.value.trim();
+			if (background && !raw) return setColor(undefined);
+			const value = raw.startsWith('#') ? raw : '#' + raw;
+			if (isRGBColor(value)) {
+				setColor(value.toLowerCase());
+			} else {
+				hex.value = style[key] ?? (background ? '' : fallback);
+				status('Use a six-digit RGB color such as #2468AC.', true);
+			}
+		});
+		hex.addEventListener('keydown', event => {
+			if (event.key === 'Enter') hex.blur();
+		});
+		if (background) {
+			transparent.addEventListener('change', () => {
+				setColor(transparent.checked ? undefined : picker.value);
+			});
+		}
+		return el('div', {class: 'field'},
+			el('label', {for: picker.id}, label),
+			el('div', {class: 'color-control'}, picker, hex)
+		);
+	}
+
+	const max = Math.min(frame.w, frame.h) / 2;
+	const padding = input('Padding · mm', textPadding(frame), value => {
+		style.padding = clamp(Number(value), 0, max);
+		change('Frame padding saved');
+	}, {type: 'number', min: 0, max, step: 'any'});
+
+	return group('Appearance',
+		cols(
+			colorField('Text color', 'textColor', defaultTextColor),
+			colorField('Background color', 'backgroundColor', '#ffffff')
+		),
+		el('label', {class: 'field-inline'}, transparent, 'Transparent background'),
+		padding
+	);
+}
+
 function tableControls(frame){
   const rowIdx=frame.rows.findIndex(r=>r.id===cellSelection?.row), colIdx=frame.columns.findIndex(c=>c.id===cellSelection?.col);
   const r=frame.rows[rowIdx],c=frame.columns[colIdx];
@@ -590,7 +712,8 @@ function drawProperties(){
     f.name=clean;change();
   }),cols(el('div',{},dimension('X · mm','x'),dimension('Y · mm','y')),el('div',{},dimension('Width · mm','w'),dimension('Height · mm','h'))),
   row(btn('Send back',()=>{page.frames.splice(page.frames.indexOf(f),1);page.frames.unshift(f);change();}),btn('Bring front',()=>{page.frames.splice(page.frames.indexOf(f),1);page.frames.push(f);change();}),btn('Delete frame',()=>{if(confirm('Delete '+f.name+'?')){page.frames.splice(page.frames.indexOf(f),1);selected=null;cellSelection=null;change();}},{class:'danger'}))));
-  if(f.type!=='girocode')target.append(fontControls(f));
+	if (f.type === 'text') target.append(textAppearance(f));
+	if (f.type !== 'girocode') target.append(fontControls(f));
   if(f.type==='text'){
     const editor=el('textarea',{value:editableText(f,tableFrames(project)),id:'frame-text-entry',oninput:e=>{
       f.text=e.target.value;bindText(f,tableFrames(project));

@@ -2,6 +2,11 @@
 
 ## 2026-12-15
 
+- Added text and background colors and millimeter padding in **Properties →
+  Appearance** for text frames. Pick a color or paste a hex value. Empty
+  frames keep their fill in preview, print/PDF and InDesign IDML.
+- Aligned the grid, page margins and frame outlines at every canvas zoom
+  level. Matching millimeter positions now share the same guide line.
 - Adjusted multi-page IDML exports to prevent a blank page before the
   first invoice page when opening the document in InDesign.
 - Fixed the IDML export naming conflict that caused InDesign to reject

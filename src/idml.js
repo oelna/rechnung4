@@ -1,3 +1,5 @@
+import {defaultTextColor, textPadding} from './model.js';
+
 // IDML uses a ZIP container. Store the XML parts verbatim, with mimetype first,
 // so exports work offline without a compression library or a secure origin.
 const mime = 'application/vnd.adobe.indesign-idml-package';
@@ -109,7 +111,7 @@ function paragraph(content, align) {
 function characters(content, style) {
 	const face = style.bold ? (style.italic ? 'Bold Italic' : 'Bold') : (style.italic ? 'Italic' : 'Regular');
 	return `<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]"
-		FontStyle="${face}" PointSize="${style.size}" FillColor="Color/Black">
+		FontStyle="${face}" PointSize="${style.size}" FillColor="${style.ink}">
 		<Properties>
 			<AppliedFont type="string">${style.family}</AppliedFont>
 			<Leading type="unit">${decimal(style.size * style.lineHeight)}</Leading>
@@ -178,7 +180,7 @@ function tableStory(frame, content, style, id) {
 	return paragraph(characters(grid, {...style, size: 1, lineHeight: 1}), 'left');
 }
 
-function pageItem(frame, id, story) {
+function pageItem(frame, id, story, fill = 'Swatch/None') {
 	const w = pt(frame.w), h = pt(frame.h);
 	const points = ['0 0', '0 ' + h, w + ' ' + h, w + ' 0'].map(point =>
 		`<PathPointType Anchor="${point}" LeftDirection="${point}" RightDirection="${point}"/>`);
@@ -187,16 +189,32 @@ function pageItem(frame, id, story) {
 		? `ParentStory="${story}" PreviousTextFrame="n" NextTextFrame="n" ContentType="TextType"`
 		: 'ContentType="GraphicType"';
 	const name = story ? frame.name : frame.name + ' (empty Girocode frame)';
+	const inset = frame.type === 'text' ? pt(textPadding(frame)) : 0;
+	const preferences = inset ? `
+		<TextFramePreference>
+			<Properties><InsetSpacing type="unit">${inset}</InsetSpacing></Properties>
+		</TextFramePreference>` : '';
 	return `<${tag} Self="${id}" Name="${escape(name)}" ${link} ItemLayer="uLayer"
 		ItemTransform="1 0 0 1 ${pt(frame.x)} ${pt(frame.y)}" AppliedObjectStyle="ObjectStyle/$ID/[None]"
-		Visible="true" FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0">
+		Visible="true" FillColor="${fill}" StrokeColor="Swatch/None" StrokeWeight="0">
 		<Properties><PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>
 			${points.join('\n')}
-		</PathPointArray></GeometryPathType></PathGeometry></Properties>
+		</PathPointArray></GeometryPathType></PathGeometry></Properties>${preferences}
 	</${tag}>`;
 }
 
 export function buildIDML(project, artboards) {
+	const swatches = new Map();
+	function swatch(hex) {
+		const name = 'RGB-' + hex.slice(1).toUpperCase();
+		const ref = 'Color/' + name;
+		if (!swatches.has(ref)) {
+			const rgb = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)).join(' ');
+			swatches.set(ref, `<Color Self="${ref}" Name="${name}" Model="Process" Space="RGB" ColorValue="${rgb}"/>`);
+		}
+		return ref;
+	}
+
 	const parts = new Map([['mimetype', mime]]);
 	parts.set('META-INF/container.xml', `${declaration}
 		<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
@@ -232,8 +250,11 @@ export function buildIDML(project, artboards) {
 				omissions.push(`Page ${n} · ${frame.name} — Content exceeds the original frame. Check for overset text.`);
 			}
 			const table = frame.type === 'table';
+			const text = frame.type === 'text';
+			const fill = text && frame.style.backgroundColor ? swatch(frame.style.backgroundColor) : 'Swatch/None';
 			const style = {
 				...frame.style,
+				ink: text ? swatch(frame.style.textColor ?? defaultTextColor) : 'Color/Black',
 				family: fontFamily(frame.style?.fontFamily),
 				size: frame.style?.size ?? (table ? 9.5 : frame.type === 'signature' ? 9 : 11),
 				lineHeight: frame.style?.lineHeight ?? (table ? 1.25 : 1.19)
@@ -248,7 +269,7 @@ export function buildIDML(project, artboards) {
 			const body = table ? tableStory(frame, content, style, 'table' + id) : textStory(content, style);
 			storyIds.push(story);
 			stories.push(component('Story', stories.length + 1, `<Story Self="${story}">${body}</Story>`));
-			return pageItem(frame, id, story);
+			return pageItem(frame, id, story, fill);
 		});
 		// Separate non-facing spreads keep each page's own local origin and size.
 		spreads.push(component('Spread', n, `
@@ -261,7 +282,9 @@ export function buildIDML(project, artboards) {
 	}
 
 	const resources = [
-		part('Graphic', 'Resources/Graphic.xml', '<Color Self="Color/Black" Name="Black" Model="Process" Space="CMYK" ColorValue="0 0 0 100" ColorOverride="Specialblack"/>'),
+		part('Graphic', 'Resources/Graphic.xml', `
+			<Color Self="Color/Black" Name="Black" Model="Process" Space="CMYK" ColorValue="0 0 0 100" ColorOverride="Specialblack"/>
+			${[...swatches.values()].join('\n')}`),
 		part('Fonts', 'Resources/Fonts.xml', fontsXML(families)),
 		part('Styles', 'Resources/Styles.xml', styles),
 		// InDesign creates these pages before loading the spreads. Start with one

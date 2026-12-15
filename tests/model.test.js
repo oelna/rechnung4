@@ -15,6 +15,29 @@ test('text frames can shrink to 1 mm without changing other frame limits',()=>{
   assert.equal(constrain(page,{...rect,type:'table'}).h,8);
 });
 
+test('text frame colors and padding survive a project round-trip and reject invalid values', () => {
+	const project = createProject(true);
+	const frame = project.pages[0].frames[0];
+	frame.text = '';
+	frame.style.textColor = '#aABbCC';
+	frame.style.backgroundColor = '#001122';
+	frame.style.padding = 2.75;
+	assert.deepEqual(readProject(JSON.stringify(project)), project);
+
+	for (const [key, value] of [
+		['textColor', 'red'],
+		['backgroundColor', '#ab12'],
+		['textColor', '#11223300'],
+		['padding', -1],
+		['padding', '4mm']
+	]) {
+		const previous = frame.style[key];
+		frame.style[key] = value;
+		assert.throws(() => readProject(JSON.stringify(project)), /text frame (color|padding)/);
+		frame.style[key] = previous;
+	}
+});
+
 test('sample round-trips through native JSON and visual totals agree with XML',()=>{
   const project=createProject(true);
   assert.deepEqual(readProject(JSON.stringify(project)),project);

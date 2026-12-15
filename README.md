@@ -50,6 +50,11 @@ origin; use one consistent URL. This server is only for local use.
   right. Tab and Shift+Tab follow X → Y → width → height, skipping steppers.
   Drag a layer above or below another in **Layers** to change its stacking
   order. The top layer is in front; the bottom layer is behind.
+- Select a text frame and open **Properties → Appearance**. Use the color
+  pickers or enter `#RRGGBB` values for the text and background. Clear the
+  text to make a solid color block, or check **Transparent background** to
+  remove the fill. **Padding · mm** adds equal space inside all four edges
+  without resizing the frame. Frames start transparent with zero padding.
 - Set the font for text, table and signature frames in **Properties → Font**. Choose a web-safe preset or
   enter an installed font family, with optional fallbacks such as
   `"Avenir Next", sans-serif`. Fonts must be available on the viewing machine;
@@ -96,7 +101,8 @@ origin; use one consistent URL. This server is only for local use.
   formula errors. Formulas and shortcodes become static text. Keep the
   project JSON for later calculations or changes in Invoice Studio.
   - The exporter maps fonts to Arial, Courier New or Times New Roman.
-    It preserves basic emphasis, alignment, column widths and row rules.
+    It preserves text frame colors and padding, basic emphasis, alignment,
+    column widths and row rules.
     Review line wrapping, table spacing and overset text in InDesign.
     The grid and margin guides are editor-only.
   - Girocodes become empty graphic frames at the original size and position.
@@ -203,6 +209,10 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
 Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
+Run `tests/browser-text-style.cjs` to check text colors, padding and empty
+color blocks across reload, preview and print.
+Run `tests/browser-guides.cjs` to check grid, margin and frame alignment
+in screenshots at every zoom level.
 Run `tests/browser-projects.cjs` to check duplication, dates and project management.
 Run `tests/browser-idml.cjs` with `unzip` and Poppler's `pdftotext` on your
 PATH to compare line amounts and totals in downloaded IDML, PDF and XML.

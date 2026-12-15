@@ -58,6 +58,11 @@ async function unpack(page, sample) {
 			}
 		}
 		const numbers = (node, attr) => node.getAttribute(attr).split(' ').map(Number);
+		const swatches = new Map(
+			[...parts['Resources/Graphic.xml'].querySelectorAll('Color[Space="RGB"]')].map(color =>
+				[color.getAttribute('Self'), numbers(color, 'ColorValue')]
+			)
+		);
 		const text = node => [...node.querySelectorAll('Content, Br')].map(run =>
 			run.localName === 'Br' ? '\n' : run.textContent).join('');
 		return spreads.map((spread, index) => {
@@ -79,6 +84,9 @@ async function unpack(page, sample) {
 				const points = [...item.querySelectorAll('PathPointType')].map(p => numbers(p, 'Anchor'));
 				return {
 					name: item.getAttribute('Name'), type: item.localName,
+					fill: swatches.get(item.getAttribute('FillColor')),
+					ink: swatches.get(story?.querySelector('CharacterStyleRange')?.getAttribute('FillColor')),
+					inset: Number(item.querySelector('TextFramePreference InsetSpacing')?.textContent ?? 0),
 					rect: [position[4] - origin[4], position[5] - origin[5], ...points[2]],
 					text: story ? text(story) : '', cells,
 					headers: table?.getAttribute('HeaderRowCount'),
@@ -191,14 +199,22 @@ async function parity(page, project, sample) {
 		const table = makeTable('Notes', 15, 50, 115, 45, ['A & B', 'C'], [['<test>\n\n{{buyer.name}}', '']]);
 		const qr = makeFrame('girocode', 'Payment');
 		Object.assign(qr, {x: 40, y: 120, w: 38, h: 38});
-		second.frames.push(text, table, qr);
+		Object.assign(text.style, {textColor: '#ffffff', backgroundColor: '#13579b', padding: 2.5});
+		const block = makeText('Color block', '', 15, 103, 115, 6, {backgroundColor: '#13579b'});
+		second.frames.push(text, table, qr, block);
 		project.pages.push(second);
 		await page.evaluate(project => localStorage.setItem('invoice-studio:projects:v1', JSON.stringify([project])), project);
 		await page.reload();
 		await page.selectOption('#zoom', '1.25');
 		const {pages, report} = await unpack(page, 'mixed-pages');
 		checkLayout(pages, project);
-		const [title, notes, placeholder] = pages[1].frames;
+		const [title, notes, placeholder, empty] = pages[1].frames;
+		assert.deepEqual(title.fill, [19, 87, 155]);
+		assert.deepEqual(title.ink, [255, 255, 255]);
+		assert.ok(Math.abs(title.inset * 25.4 / 72 - 2.5) < 0.001);
+		assert.equal(empty.text, '');
+		assert.deepEqual(empty.fill, title.fill);
+		assert.equal(empty.inset, 0);
 		assert.equal(title.name, text.name);
 		assert.equal(title.text, 'Studio Linden\n\nPage 2/2 · 499.80');
 		assert.equal(notes.cells['0:0'], 'A & B');

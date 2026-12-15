@@ -17,6 +17,14 @@ const today = () => new Date().toISOString().slice(0,10);
 const blankParty = () => ({...Object.fromEntries(Object.keys(partyFields).map(k=>[k,''])),country:'DE',endpointScheme:'EM'});
 export function makePage(size='A4') {const [width,height]=formats[size];return {id:id(),width,height,frames:[]};}
 export const defaultFontFamily = type => type==='signature'?'ui-monospace, monospace':'Arial, sans-serif';
+export const defaultTextColor = '#252730';
+export const isRGBColor = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+
+// Keep the inset inside the frame even when a resize makes it smaller.
+export function textPadding(frame) {
+	return Math.min(frame.style.padding ?? 0, frame.w / 2, frame.h / 2);
+}
+
 const base = (type,name,x,y,w,h) => ({id:id(),type,name,x,y,w,h,style:{fontFamily:defaultFontFamily(type)}});
 export function makeText(name='Text',text='',x=20,y=20,w=95,h=23,style={}) {return {...base('text',name,x,y,w,h),text,style:{fontFamily:defaultFontFamily('text'),size:11,bold:false,italic:false,align:'left',...style}};}
 export function makeTable(name='Table',x=20,y=80,w=170,h=50,labels=['Item','Value'],values=[['','']]) {
@@ -122,7 +130,22 @@ export function readProject(text){
         if(f.style.lineHeight!==undefined)requireCondition(finite(f.style.lineHeight,.5,5),'Invalid frame line height.');
         if(f.style.fontFamily!==undefined)requireCondition(typeof f.style.fontFamily==='string'&&f.style.fontFamily.trim().length>0&&f.style.fontFamily.length<=500,'Invalid font family.');
       }
-      if(f.type==='text')requireCondition(typeof f.text==='string'&&f.style&&finite(f.style.size,6,96)&&['left','center','right'].includes(f.style.align),'Invalid text frame.');
+			if (f.type === 'text') {
+				const {style} = f;
+				requireCondition(
+					typeof f.text === 'string' && style && finite(style.size, 6, 96) &&
+					['left', 'center', 'right'].includes(style.align),
+					'Invalid text frame.'
+				);
+				for (const key of ['textColor', 'backgroundColor']) {
+					if (style[key] !== undefined) {
+						requireCondition(isRGBColor(style[key]), 'Invalid text frame color. Use #RRGGBB.');
+					}
+				}
+				if (style.padding !== undefined) {
+					requireCondition(finite(style.padding, 0, 500), 'Invalid text frame padding.');
+				}
+			}
       if(f.type==='table'){
         if(f.style?.size!==undefined)requireCondition(finite(f.style.size,6,96),'Invalid table font size.');
         if(f.billing!==undefined)requireCondition(['quantity','hourly'].includes(f.billing),'Invalid billing mode.');
