@@ -1,10 +1,30 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createProject,makeTable,readProject,tableFrames} from '../src/model.js';
-import {compileMapping,mappingValues} from '../src/mapping.js';
+import { compileMapping, mappingValues, vatFields } from '../src/mapping.js';
+import { compileFormula, evaluateFormula } from '../src/formulas.js';
 import {invoiceFromProject,invoiceTotals} from '../src/invoice.js';
 import {defaultAmount} from '../src/spreadsheet.js';
 import {canonicalInvoicePayload} from '../src/signing.js';
+
+test('VAT shortcodes expose manual rates without assuming a rate for automatic or mixed groups', () => {
+	const project = createProject(true);
+	const tables = tableFrames(project);
+	const values = { description: 'Items!A1', amount: 'Items!C1' };
+	const source = taxColumn => compileMapping({ ...values, taxColumn }, tables);
+	assert.equal(vatFields(project).vatRate, '');
+	project.exportSources = [source('7'), source('7%')];
+	assert.deepEqual(vatFields(project), { vatRate: '7', vatRate1: '7', vatRate2: '7' });
+	project.exportSources[1] = source('19');
+	const fields = vatFields(project);
+	assert.deepEqual(fields, { vatRate: '', vatRate1: '7', vatRate2: '19' });
+	const formula = compileFormula('=ROUND(100*{{vatRate1}}% + 50*{{vatRate2}}%, 2)', tables);
+	assert.equal(evaluateFormula(formula, tables, fields), 16.5);
+	project.exportSources[1] = source('Items!B1');
+	assert.deepEqual(vatFields(project), { vatRate: '', vatRate1: '7', vatRate2: '' });
+	assert.equal(vatFields(project, ['19%', '19']).vatRate, '19');
+	assert.equal(vatFields(project).vatRate, '');
+});
 
 test('editing starter references preserves hourly and flat-fee signature bytes',()=>{
   const project=createProject(true),tables=tableFrames(project);

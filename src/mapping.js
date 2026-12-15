@@ -6,6 +6,27 @@ export const itemFields = {
 };
 export const totalFields = {subtotal:'Net subtotal', vat:'VAT amount', total:'Total due'};
 
+function manualRate(input) {
+	const match = /^(7|19)%?$/.exec(String(input).trim());
+	return match ? match[1] : '';
+}
+
+function savedRate(source) {
+	if (source.refs?.taxColumn || source.taxColumn) return '';
+	return source.fixedTax || source.taxRate !== 19 ? manualRate(source.taxRate) : '';
+}
+
+// Only expose literal rates. Reading rate cells here could recurse into the
+// very formulas that use these shortcodes.
+export function vatFields(project, inputs) {
+	const rates = inputs ? inputs.map(manualRate) : (project.exportSources ?? []).map(savedRate);
+	const fields = { vatRate: rates.length && rates.every(rate => rate === rates[0]) ? rates[0] : '' };
+	rates.forEach((rate, index) => {
+		fields['vatRate' + (index + 1)] = rate;
+	});
+	return fields;
+}
+
 // Check the stored shape without requiring the referenced frames to still exist.
 // A deleted target can be repaired in the mapping dialog.
 export function validSource(source) {
@@ -43,7 +64,7 @@ export function mappingValues(source,tables) {
   const values = {};
   for (const [key,node] of Object.entries(sourceRefs(source,tables)))
     values[key] = formatFormula(node,tables).slice(1);
-  if (!values.taxColumn) values.taxColumn = source.fixedTax || source.taxRate!==19 ? String(source.taxRate) : '';
+	if (!values.taxColumn) values.taxColumn = savedRate(source);
   return values;
 }
 
@@ -57,7 +78,9 @@ export function mappingCells(refs,tables) {
     if (node.type!=='ref' && (single || node.type!=='range')) throw Error(label+' needs '+(single?'a single cell.':'a cell or range.'));
     let area;
     try { area=referenceBounds(tables,node); }
-    catch { throw Error(label+' refers to a deleted cell or table. Update XRechnung mapping.'); }
+		catch {
+			throw Error(label + ' refers to a deleted cell or table. Update XRechnung Settings.');
+		}
     const {table,left,right,top,bottom}=area;
     if (left!==right && top!==bottom) throw Error(label+' must be one row or one column.');
     cells[key]=[];
@@ -83,11 +106,12 @@ export function compileMapping(values,tables) {
   for (const [key,label] of Object.entries({...itemFields,...totalFields})) {
     const input=values[key]?.trim();
     if (!input) continue;
-    if (key==='taxColumn' && /^(7|19)%?$/.test(input)) {
-      taxRate=parseInt(input,10);
-      fixedTax=true;
-      continue;
-    }
+		const rate = key === 'taxColumn' && manualRate(input);
+		if (rate) {
+			taxRate = Number(rate);
+			fixedTax = true;
+			continue;
+		}
     try { refs[key]=compileFormula(input,tables); }
     catch (error) { throw Error(label+' — '+error.message); }
   }

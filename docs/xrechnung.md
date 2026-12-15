@@ -1,8 +1,8 @@
 # XRechnung export (first supported profile)
 
 The exporter creates UBL 2.1 using the standard XRechnung 3.0 profile. It is
-separate from page layout. Open **XRechnung mapping** from **Invoice data**
-or **Export**. Signing uses the same mapping as XML export.
+separate from page layout. Click **XRechnung** in the top bar to open
+**XRechnung Settings**. Signing uses the same mapping as **Export → XRechnung XML**.
 
 ### Seller identification and electronic addresses
 
@@ -35,6 +35,12 @@ back to the contact email. Ask the buyer for their routing details.
 4. Set VAT to 7 or 19, reference a shared rate cell, or supply a rate per
    item. Leave it blank to read the multiplier in the linked VAT formula
    when it multiplies the linked subtotal. The fallback is 19%.
+   A manually entered rate is available as `{{vatRate}}` in text frames,
+   table cells and formulas. Use `VAT {{vatRate}}%` for a label and
+   `=ROUND(C7 * {{vatRate}}%, 2)` for the VAT amount on a subtotal in C7.
+   The shared shortcode is blank unless every group has the same manual
+   rate. Use `{{vatRate1}}`, `{{vatRate2}}` and so on for specific groups
+   in the order shown. Automatic and cell-linked rates leave these fields blank.
 5. Optionally reference one cell each for subtotal, VAT and total due,
    for example `Summary!B1`, `Summary!B2` and `Summary!B3`. Each must agree
    with the calculated amount. Empty fields use the calculated totals.

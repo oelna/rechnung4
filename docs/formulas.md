@@ -4,12 +4,20 @@ A formula starts with `=`. Function names are case-insensitive. Use a dot for
 decimals in formulas and commas between arguments. Referenced cells can also
 contain decimal commas, such as `8,50`.
 
+## Manual VAT rates
+
+Enter a rate under **XRechnung → VAT rate (%)**. The shortcode `{{vatRate}}`
+returns `7` or `19` when all item groups share the same manual rate. Use
+`VAT {{vatRate}}%` in a label or `=ROUND(C7 * {{vatRate}}%, 2)` in a cell.
+For groups with different manual rates, use `{{vatRate1}}`, `{{vatRate2}}`
+and so on. Automatic and cell-linked rates leave the shortcode blank.
+
 ## Supported functions
 
 ### Calendar dates
 
 Use `{{issueDate}}`, `{{dueDate}}` or `{{deliveryDate}}` directly in a formula.
-The result updates when you edit Invoice data. A date can also come from a
+The result updates when you edit **Invoice Data**. A date can also come from a
 cell containing a date such as `2026-03-08` or from a quoted ISO date.
 
 | Function | Example | Result for 8 March 2026 |

@@ -33,6 +33,10 @@ export function setupDialog(dialog, viewport) {
 
   function setCollapsed(collapsed) {
     dialog.classList.toggle('collapsed', collapsed);
+		// Chrome can skip wheel events outside the small header when the
+		// backdrop is transparent. Listen across the window only while folded.
+		if (collapsed) window.addEventListener('wheel', scrollCanvas, { passive: false });
+		else window.removeEventListener('wheel', scrollCanvas);
     toggle.setAttribute('aria-expanded', String(!collapsed));
     const action = collapsed ? 'Expand' : 'Collapse';
     toggle.setAttribute('aria-label', action + ' ' + title.textContent);
@@ -63,13 +67,16 @@ export function setupDialog(dialog, viewport) {
   });
   header.addEventListener('lostpointercapture', () => { drag = null; });
 
-  // A modal's backdrop receives wheel events instead of the inert canvas.
-  dialog.addEventListener('wheel', event => {
-    if (event.ctrlKey || (!dialog.classList.contains('collapsed') && event.target !== dialog)) return;
-    event.preventDefault();
-    const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
-    viewport.scrollBy(event.deltaX * scale, event.deltaY * scale);
-  }, {passive:false});
+	function scrollCanvas(event) {
+		if (!dialog.open || event.ctrlKey || event.defaultPrevented) return;
+		event.preventDefault();
+		const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? viewport.clientHeight : 1;
+		viewport.scrollBy(event.deltaX * scale, event.deltaY * scale);
+	}
+
+	dialog.addEventListener('wheel', (event) => {
+		if (event.target === dialog && !dialog.classList.contains('collapsed')) scrollCanvas(event);
+	}, { passive: false });
   header.addEventListener('keydown', event => {
     const dir = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
     if (!dir || event.ctrlKey || event.metaKey) return;

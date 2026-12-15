@@ -2,6 +2,13 @@
 
 ## 2026-12-15
 
+- Open **XRechnung Settings** from the new **XRechnung** button between
+  **Invoice Data** and **Signing**. **Export → Print** opens the browser
+  print dialog directly. You can scroll the invoice behind the collapsed
+  settings panel.
+- Use `{{vatRate}}%` to display a shared manual VAT rate in text frames
+  and cells, or `{{vatRate1}}`, `{{vatRate2}}` and so on for individual
+  item groups. Formulas can use the same shortcodes.
 - Hold **Shift** while resizing to change only width or height. **⌘Z** or
   **Ctrl+Z** undoes frame moves and resizes.
 - Clicking a text frame or cell now focuses its editor. **Tab** and

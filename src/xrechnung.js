@@ -61,7 +61,9 @@ export function validateInvoice(invoice) {
   }
   const s = i.seller || {};
   if (!clean(s.vatId) && !clean(s.taxId)) errors.push('Seller VAT ID or tax registration number is required.');
-  if (!clean(s.vatId) && !clean(s.registrationId) && !clean(s.identifier)) errors.push('Without a VAT ID, enter a seller identifier (such as your supplier number with the buyer) or a seller legal registration ID in Invoice data.');
+	if (!clean(s.vatId) && !clean(s.registrationId) && !clean(s.identifier)) {
+		errors.push('Without a VAT ID, enter a seller identifier (such as your supplier number with the buyer) or a seller legal registration ID in Invoice Data.');
+	}
   if ([s.taxId,s.registrationId,s.identifier].some(badXML)) errors.push('Seller identifier contains characters not allowed in XML.');
   req(s.contactName, 'Seller contact name');
   if (clean(s.phone).replace(/\D/g,'').length < 3 || badXML(s.phone)) errors.push('Seller contact phone is required.');

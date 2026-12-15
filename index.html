@@ -25,17 +25,21 @@
     <symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </defs></svg>
   <header class="topbar">
-    <nav aria-label="Project actions">
-      <button id="library-open" type="button">Projects</button>
-      <button id="invoice-open" type="button">Invoice data</button>
-      <button id="keys-open" type="button" aria-haspopup="dialog" aria-controls="key-dialog">Signing</button>
-      <details class="menu"><summary>Export <span aria-hidden="true">⌄</span></summary><div>
-        <button id="export-json" type="button">Native project JSON</button>
-				<button id="export-idml" type="button" aria-haspopup="dialog" aria-controls="export-dialog">InDesign IDML</button>
-        <button id="mapping-open" type="button" aria-haspopup="dialog" aria-controls="mapping-dialog">XRechnung mapping</button>
-        <button id="export-xml" type="button">XRechnung XML</button>
-      </div></details>
-    </nav>
+		<nav aria-label="Project actions">
+			<button id="library-open" type="button">Projects</button>
+			<button id="invoice-open" type="button" aria-haspopup="dialog" aria-controls="invoice-dialog">Invoice Data</button>
+			<button id="mapping-open" type="button" aria-haspopup="dialog" aria-controls="mapping-dialog">XRechnung</button>
+			<button id="keys-open" type="button" aria-haspopup="dialog" aria-controls="key-dialog">Signing</button>
+			<details class="menu">
+				<summary>Export <span aria-hidden="true">⌄</span></summary>
+				<div>
+					<button id="export-json" type="button">Native project JSON</button>
+					<button id="export-idml" type="button" aria-haspopup="dialog" aria-controls="export-dialog">InDesign IDML</button>
+					<button id="export-xml" type="button">XRechnung XML</button>
+					<button id="export-print" type="button">Print</button>
+				</div>
+			</details>
+		</nav>
     <div class="docbar">
       <input id="project-name" aria-label="Project name" maxlength="160">
     </div>
@@ -110,10 +114,28 @@
       </footer>
     </div>
   </dialog>
-  <dialog id="invoice-dialog"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><form id="invoice-form" class="dialog-body"><p>For XRechnung, <span class="dot missing"></span> means required and empty, <span class="dot filled"></span> means filled. Values are validated on export.</p><div id="invoice-fields"></div><footer><button type="button" id="invoice-mapping">XRechnung mapping</button><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
+	<dialog id="invoice-dialog" aria-labelledby="invoice-title">
+		<header>
+			<h2 id="invoice-title">Invoice Data</h2>
+			<button type="button" data-close>Cancel</button>
+		</header>
+		<form id="invoice-form" class="dialog-body">
+			<p>
+				For XRechnung, <span class="dot missing"></span> means required and empty,
+				<span class="dot filled"></span> means filled. Values are validated on export.
+			</p>
+			<div id="invoice-fields"></div>
+			<footer>
+				<button class="primary" type="submit">Apply Invoice Data</button>
+			</footer>
+		</form>
+	</dialog>
   <dialog id="key-dialog" aria-labelledby="signing-title"><header><h2 id="signing-title">Signing</h2><button type="button" data-close>Close</button></header><div id="key-panel" class="dialog-body"></div></dialog>
   <dialog id="mapping-dialog" aria-labelledby="mapping-title">
-    <header><h2 id="mapping-title">XRechnung mapping</h2><button type="button" data-close>Cancel</button></header>
+		<header>
+			<h2 id="mapping-title">XRechnung Settings</h2>
+			<button type="button" data-close>Cancel</button>
+		</header>
     <form id="mapping-form" class="dialog-body">
       <p>XML export and signing use the same items. Enter a cell or a range like <code>Items!A1:A6</code>. Match descriptions and net amounts in order, excluding headings and totals.</p>
       <p id="mapping-tables"></p>

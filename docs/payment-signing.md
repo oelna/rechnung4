@@ -54,7 +54,7 @@ it is unlocked.
 
 ### Moving a key
 
-Open **Signing** next to **Invoice data**. The unlocked key's public string uses
+Open **Signing** next to **XRechnung**. The unlocked key's public string uses
 unpadded base64url. Under **Export current key**, select **Show private key** to reveal the unencrypted
 Ed25519 PKCS#8 PEM. **Copy** includes both PEM headers. Paste it into the
 **Import or generate a key** section of the other tab and select **Use pasted key**.

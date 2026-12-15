@@ -133,19 +133,23 @@ origin; use one consistent URL. This server is only for local use.
   frame outlines, selection handles, grid and margin guides. The highlighted
   button exits preview and restores the editor with its previous selection
   and grid setting. The top bar stays available for printing.
-- **Print / PDF** hides editor chrome. The suggested PDF filename uses the
+- **Export → Print** opens the browser print dialog directly. **Print / PDF**
+  checks for clipped frames and missing verification blocks first.
+  Both hide the editor controls. The suggested PDF filename uses the
   invoice number and recipient name. Set browser print scale to 100%, disable
   headers and footers, and choose the matching paper size if required. The
   stylesheet requests per-page sizes. Browser/printer support for mixed media
   and borderless physical printing varies. Frames have fixed heights; a table
   does not automatically flow across pages. Always preview an invoice.
-- **Invoice data** marks XRechnung fields with a red dot when empty and a
+- **Invoice Data** marks XRechnung fields with a red dot when empty and a
   green dot when filled. Export validates the values. Use the address
   scheme dropdown to choose the electronic address type.
-- Use **Invoice data → XRechnung mapping** to connect invoice items and totals
+- Open **XRechnung** in the top bar to connect invoice items and totals
   to cells in any table. XML and signing share these references. Each
   group shows its item count, net amount and live field previews. Linked totals
-  must agree with the calculated amounts. See the [mapping guide](docs/xrechnung.md).
+  must agree with the calculated amounts. Use `{{vatRate}}%` to display a
+  manually entered rate or `{{vatRate1}}%` for item group 1.
+  See the [mapping guide](docs/xrechnung.md).
 - In a Girocode, enter a literal amount or link the total with a formula
   such as `=Items!C9` in the sample or `=Items!C4` in a fresh invoice.
   Each field previews its resolved value beside the label. Focus a formula

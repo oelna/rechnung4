@@ -1,6 +1,6 @@
 import {setupDialog} from './dialogs.js';
 import * as signing from './signing.js';
-import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
+import { compileMapping, mappingValues, itemFields, totalFields, vatFields } from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
 import {
 	id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame,
@@ -263,13 +263,22 @@ function drawStructure(){
 }
 // Only verified, public signature fields enter the display context. The
 // underlying invoice used for signing and export never refers to its own stamp.
-function displayFields(p=page){
-  const record=signatureStatus==='valid'?project.signature:null;
-  const printable=printableSignatures.get(record);
-  return {...project.invoice,pages:{current:String(project.pages.indexOf(p)+1),total:String(project.pages.length)},signature:{
-    algo:record?.algorithm??'',publicKey:record?.publicKey??'',value:record?.signature??'',
-    payload:record?.payload??'',payloadCompressed:printable?.payloadCompressed??'',proof:printable?.proof??''
-  }};
+function displayFields(p = page) {
+	const record = signatureStatus === 'valid' ? project.signature : null;
+	const printable = printableSignatures.get(record);
+	return {
+		...project.invoice,
+		...vatFields(project),
+		pages: { current: String(project.pages.indexOf(p) + 1), total: String(project.pages.length) },
+		signature: {
+			algo: record?.algorithm ?? '',
+			publicKey: record?.publicKey ?? '',
+			value: record?.signature ?? '',
+			payload: record?.payload ?? '',
+			payloadCompressed: printable?.payloadCompressed ?? '',
+			proof: printable?.proof ?? ''
+		}
+	};
 }
 function expressionValue(text,tables,expressions,p){
   try{
@@ -1218,7 +1227,7 @@ function renderKeyDialog(showSignature=false){
       el('p',{},'Use {{signature.proof}} or a signature frame to print the complete verification block. It contains readable invoice data. Signing covers that data only.'),
       el('p',{},'Open the ',verifierLink(),' or ',el('a',{href:'verify.html',download:'verify.html'},'download it for recipients'),'. Share the public key through a trusted channel.')));
 }
-function openMapping(draft=project.invoice){
+function openMapping() {
   const tables=tableFrames(project),dialog=$('#mapping-dialog'),form=$('#mapping-form');
   const groups=$('#mapping-groups');
   groups.replaceChildren();
@@ -1228,6 +1237,8 @@ function openMapping(draft=project.invoice){
   }).join('   ·   ')||'Add a table to your layout first.');
   const originals=new WeakMap();
   function preview(){
+		const rates = [...groups.querySelectorAll('input[name="taxColumn"]')].map(field => field.value);
+		const draft = { ...project.invoice, ...vatFields(project, rates) };
     const results=[...groups.children].map((group,i)=>{
       const fields=[...group.querySelectorAll('input[name]')];
       const values=Object.fromEntries(fields.map(field=>[field.name,field.value.trim()]));
@@ -1282,6 +1293,7 @@ function openMapping(draft=project.invoice){
   }
   function renumber(){
     [...groups.children].forEach((group,i)=>{
+			$('.group-rate', group).textContent = '{{vatRate' + (i + 1) + '}}%';
       $('legend',group).textContent='Item group '+(i+1);
       $('.danger',group).hidden=groups.children.length===1;
       $('.field-inline',group).hidden=groups.children.length===1;
@@ -1305,7 +1317,9 @@ function openMapping(draft=project.invoice){
       cols(field('description','Items!A1:A6'),field('amount','Items!C1:C6')),
       cols(field('duration','Optional'),field('hourlyRate','Auto from net formula')),
       field('taxColumn','Auto · 19% fallback'),
-      el('p',{},'Enter 7 or 19, a rate cell or a range. Leave blank to use the subtotal × rate formula in the VAT cell, otherwise 19%.'),
+			el('p', {}, 'Enter 7 or 19, a rate cell or a range. Leave blank to use the VAT formula or fall back to 19%.'),
+			el('p', {}, 'Use ', el('code', {}, '{{vatRate}}%'),
+				' to show a shared manual rate, or ', el('code', { class: 'group-rate' }), ' for this group.'),
       advanced,
       el('h3',{},'Check totals against cells'),
       el('p',{},'Optional. Each linked cell must match the calculated amount. Leave blank to calculate from the items.'),
@@ -1369,9 +1383,26 @@ async function exportXml(){
     if(!xml)xml=await import('./xrechnung.js');
     const inv=serial();
     const errors=xml.validateInvoice(inv);
-    if(errors.length){box.replaceChildren(el('p',{},'Correct these invoice fields before exporting:'),el('ul',{},...errors.map(e=>el('li',{},e))),row(btn('Open invoice data',()=>{dialog.close();openInvoice();})));dialog.showModal();return;}
+		if (errors.length) {
+			box.replaceChildren(
+				el('p', {}, 'Correct these invoice fields before exporting:'),
+				el('ul', {}, ...errors.map(error => el('li', {}, error))),
+				row(btn('Open Invoice Data', () => {
+					dialog.close();
+					openInvoice();
+				}))
+			);
+			dialog.showModal();
+			return;
+		}
     download(safeName(project.invoice.number||project.name)+'.xml',xml.buildXRechnung(inv),'application/xml');status('XRechnung XML downloaded');
-  }catch(e){box.replaceChildren(el('p',{},e.message),btn('XRechnung mapping',()=>{dialog.close();openMapping();}));dialog.showModal();}
+	} catch (error) {
+		box.replaceChildren(el('p', {}, error.message), btn('XRechnung Settings', () => {
+			dialog.close();
+			openMapping();
+		}));
+		dialog.showModal();
+	}
 }
 
 $('#project-name').addEventListener('change',e=>{project.name=e.target.value.trim()||'Untitled invoice';change();});
@@ -1408,7 +1439,6 @@ $('#settings-form').addEventListener('submit',event=>{
 });
 $('#library-open').addEventListener('click',()=>{drawLibrary();$('#library').showModal();});
 $('#invoice-open').addEventListener('click',openInvoice);
-$('#invoice-mapping').addEventListener('click',()=>openMapping(invoiceDraft()));
 $('#invoice-form').addEventListener('submit',e=>{
   e.preventDefault();
   project.invoice=invoiceDraft();
@@ -1422,7 +1452,7 @@ $('#import-file').addEventListener('change',async e=>{
   }catch(err){alert(err.message);}finally{e.target.value='';}
 });
 $('#export-json').addEventListener('click',()=>{download(safeName(project.name,160)+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
-$('#mapping-open').addEventListener('click',()=>openMapping());
+$('#mapping-open').addEventListener('click', openMapping);
 $('#export-idml').addEventListener('click', exportIDML);
 $('#export-xml').addEventListener('click',exportXml);
 $('#keys-open').addEventListener('click',openKeys);
@@ -1445,6 +1475,7 @@ $('#print').addEventListener('click',async()=>{
 document.querySelectorAll('dialog').forEach(dialog=>setupDialog(dialog,$('#viewport')));
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));
 document.querySelectorAll('.menu button').forEach(x=>x.addEventListener('click',()=>x.closest('details').open=false));
+$('#export-print').addEventListener('click', () => window.print());
 const exportMenu = $('details.menu');
 // A cell save redraws the canvas. Delay blur until the click has a target,
 // otherwise the element under the pointer disappears between down and up.

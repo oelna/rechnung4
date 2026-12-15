@@ -1013,15 +1013,6 @@ dialog.collapsed::backdrop {
 	background: transparent
 }
 
-/* A mapping dialog opened from Invoice data should reveal the document below both. */
-#invoice-dialog:has(~ #mapping-dialog[open]) {
-	opacity: 0
-}
-
-#invoice-dialog:has(~ #mapping-dialog[open])::backdrop {
-	background: transparent
-}
-
 dialog fieldset {
 	margin: 8px 0;
 	border: 1px solid var(--edge);
@@ -1153,7 +1144,7 @@ dialog legend {
 	}
 }
 
-@media(max-width:920px) {
+@media (max-width: 1050px) {
 	#format-caption {
 		display: none
 	}
@@ -1164,7 +1155,7 @@ dialog legend {
 	}
 }
 
-@media(max-width:790px) {
+@media (max-width: 880px) {
 	.topbar {
 		gap: 6px;
 		padding-inline: 8px
@@ -1179,7 +1170,7 @@ dialog legend {
 	}
 }
 
-@media(max-width:710px) {
+@media (max-width: 790px) {
 
 	.topbar nav button,
 	.menu summary,
@@ -1199,6 +1190,25 @@ dialog legend {
 	.docbar,
 	.controlbar {
 		padding-left: 4px
+	}
+}
+
+@media (max-width: 715px) {
+	.topbar {
+		font-size: 11.5px;
+		gap: 3px;
+		padding-inline: 4px;
+	}
+
+	.topbar nav {
+		gap: 0;
+	}
+
+	.topbar nav > button,
+	.menu summary,
+	#preview,
+	#print {
+		padding-inline: 2px;
 	}
 }
 
