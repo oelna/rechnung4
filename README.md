@@ -40,8 +40,10 @@ origin; use one consistent URL. This server is only for local use.
 - Select a page or layer in the left panels. Add a text, table, Girocode or
   signature frame from the tool strip. Drag the selected frame’s blue label to
   move it, or drag its bottom-right corner to resize it. Hold **Shift** while
-  moving a frame to stay on the horizontal or vertical axis of the first
-  movement. Release **Shift** to move freely. The Properties panel
+  moving or resizing a frame to lock the drag to the axis of the first
+  movement. Release **Shift** to adjust both axes. **⌘Z** (or **Ctrl+Z**)
+  undoes moves and resizes, including arrow-key and dimension edits. The last
+  100 changes are available until you open a project or reload. The Properties panel
   accepts precise dimensions in mm. It also controls page formats and layer order.
   Millimeter steppers change values by 1 mm, or 10 mm while holding Shift.
   This also works with the input's up/down arrow keys; fractional values can
@@ -67,7 +69,13 @@ origin; use one consistent URL. This server is only for local use.
   or use `DAY`, `MONTH` and `YEAR` to get individual numbers.
 - Use `Page {{pages.current}} of {{pages.total}}` in a text frame or table
   cell. Page numbers start at 1 and follow the page containing the frame.
-- Click a table cell and enter a value or a formula in Properties.
+- Click a text frame or table cell to focus its editor in Properties. Press
+  **Esc** to leave the editor and use the arrow keys to move the frame.
+  While typing, **⌘Z** or **Ctrl+Z** undoes text edits.
+- Hover over a cell to see its address and value. Clicking a cell selects
+  its contents in Properties so you can type a replacement. **Tab** saves
+  and advances across each row. **Shift+Tab** goes back. At the ends of the
+  table, Tab navigation continues through the other controls.
   Cell text also supports `{{number}}`, `{{buyer.name}}` and the other invoice
   shortcodes. Press **Shift+Enter** for a line break and **Enter** to save.
   Formula examples: `=SUM(B1:B3)`, `=B1*C1`, `=B1*(1-10%)`,
@@ -209,6 +217,8 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
 Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
+Run `tests/browser-editing.cjs` to check editor focus, undo, cell navigation
+and coordinate tooltips.
 Run `tests/browser-text-style.cjs` to check text colors, padding and empty
 color blocks across reload, preview and print.
 Run `tests/browser-guides.cjs` to check grid, margin and frame alignment

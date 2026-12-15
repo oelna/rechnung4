@@ -31,12 +31,12 @@ const findTable = (tables, id) => tables.find(table => table.id === id);
 const addressToIndex = address => Array.from(address.toUpperCase()).reduce(
   (column, ch) => column * 26 + ch.charCodeAt(0) - 64, 0,
 ) - 1;
-function indexToAddress(index) {
-  let label = '';
-  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
-    label = String.fromCharCode(65 + (n - 1) % 26) + label;
-  }
-  return label;
+export function indexToAddress(index) {
+	let label = '';
+	for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+		label = String.fromCharCode(65 + (n - 1) % 26) + label;
+	}
+	return label;
 }
 function nameToTable(tables, name) {
   const results = tables.filter(table => String(table.name).toLowerCase() === name.toLowerCase());

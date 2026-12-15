@@ -2,6 +2,11 @@
 
 ## 2026-12-15
 
+- Hold **Shift** while resizing to change only width or height. **⌘Z** or
+  **Ctrl+Z** undoes frame moves and resizes.
+- Clicking a text frame or cell now focuses its editor. **Tab** and
+  **Shift+Tab** save and move between cells. Hover over a cell to see
+  its address and value.
 - Added text and background colors and millimeter padding in **Properties →
   Appearance** for text frames. Pick a color or paste a hex value. Empty
   frames keep their fill in preview, print/PDF and InDesign IDML.

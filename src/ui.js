@@ -9,7 +9,10 @@ import {
 } from './model.js';
 import {loadProjects,saveProjects,importProject,download,loadSettings,saveSettings,defaultSettings,spacingLimits} from './storage.js';
 import {bindFrame, pageGuides, constrain, setupPrint, clamp} from './layout.js';
-import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField,referenceBounds} from './formulas.js';
+import {
+	compileFormula, formatFormula, evaluateCell, evaluateFormula, cellReferences,
+	formulaReferences, invoiceField, referenceBounds, indexToAddress
+} from './formulas.js';
 import {invoiceFromProject,invoiceTotals,invoiceNumber,resolveItemGroup,checkTotals} from './invoice.js';
 import {durationMinutes,formatDuration} from './duration.js';
 
@@ -32,6 +35,14 @@ const group=(title,...children)=>el('section',{class:'property-group'},el('h3',{
 const row=(...children)=>el('div',{class:'btn-row'},...children);
 const cols=(...children)=>el('div',{class:'cols'},...children);
 const ctrl=(label,input)=>el('label',{class:'field'},label,input);
+
+function focusableControls(container = document) {
+	const controls = container.querySelectorAll('input, select, textarea, button, a[href], summary, [tabindex]');
+	return [...controls].filter((node) =>
+		node.tabIndex >= 0 && !node.disabled && node.getClientRects().length && !node.closest('[inert]')
+	);
+}
+
 const input=(label,value,update,opts={})=>{
   if(opts.type!=='number'||!label.endsWith('· mm'))return ctrl(label,el('input',{...opts,value,onchange:e=>update(e.target.value)}));
   const fieldId='mm-'+label.toLowerCase().replace(/[^a-z]+/g,'-');
@@ -58,18 +69,25 @@ const input=(label,value,update,opts={})=>{
     const next=clamp(Number((current+direction*(shift?10:1)).toFixed(6)),opts.min??-Infinity,opts.max??Infinity);
     commit(String(next));
   };
-  field.addEventListener('keydown',e=>{
-    if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?1:-1,e.shiftKey);}
-    if(update&&e.key==='Tab'&&field.value!==String(value)){
-      // Saving redraws the inspector. Preserve the intended tab destination.
-      const focusable=()=>[...document.querySelectorAll('input,select,textarea,button,a[href],summary,[tabindex]')].filter(node=>node.tabIndex>=0&&!node.disabled&&node.getClientRects().length&&!node.closest('[inert]'));
-      const nodes=focusable(),next=nodes.indexOf(field)+(e.shiftKey?-1:1),targetId=nodes[next]?.id;
-      if(next>=0&&next<nodes.length){
-        e.preventDefault();commit(field.value);
-        queueMicrotask(()=>{(targetId?document.getElementById(targetId):focusable()[next])?.focus();});
-      }
-    }
-  });
+	field.addEventListener('keydown', (event) => {
+		if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+			event.preventDefault();
+			step(event.key === 'ArrowUp' ? 1 : -1, event.shiftKey);
+			return;
+		}
+		if (!update || event.key !== 'Tab' || field.value === String(value)) return;
+		// Saving redraws the inspector. Preserve the intended tab destination.
+		const nodes = focusableControls();
+		const next = nodes.indexOf(field) + (event.shiftKey ? -1 : 1);
+		if (!nodes[next]) return;
+		const targetId = nodes[next].id;
+		event.preventDefault();
+		commit(field.value);
+		queueMicrotask(() => {
+			const target = targetId ? document.getElementById(targetId) : focusableControls()[next];
+			target?.focus();
+		});
+	});
   return el('div',{class:'field'},el('label',{for:fieldId},label),el('div',{class:'mm-control'},field,
     btn('▴',e=>step(1,e.shiftKey),{tabindex:-1,onpointerdown:e=>e.preventDefault(),'aria-label':'Increase '+label,title:'Increase by 1 mm; hold Shift for 10 mm'}),
     btn('▾',e=>step(-1,e.shiftKey),{tabindex:-1,onpointerdown:e=>e.preventDefault(),'aria-label':'Decrease '+label,title:'Decrease by 1 mm; hold Shift for 10 mm'})));
@@ -135,12 +153,49 @@ function persist(msg='Saved in this browser'){
   saveLibrary(msg);
 }
 function change(msg){if(project.signature)signatureStatus='';persist(msg);draw();if(project.signature)checkSignature();}
+
+// Keep geometry history separate from the native undo stacks of text fields.
+const geometryHistory = [];
+
+function saveGeometry(p, frame, { x, y, w, h }) {
+	if (frame.x === x && frame.y === y && frame.w === w && frame.h === h) {
+		// Restore clamped inputs without recording a move.
+		drawProperties();
+		return;
+	}
+	geometryHistory.push({ page: p, frame, before: { x, y, w, h } });
+	if (geometryHistory.length > 100) geometryHistory.shift();
+	change('Frame geometry saved');
+}
+
+function updateGeometry(frame, patch) {
+	const { x, y, w, h, type } = frame;
+	Object.assign(frame, constrain(page, { x, y, w, h, type, ...patch }));
+	saveGeometry(page, frame, { x, y, w, h });
+}
+
+function undoGeometry() {
+	while (geometryHistory.length) {
+		const entry = geometryHistory.pop();
+		if (!project.pages.includes(entry.page) || !entry.page.frames.includes(entry.frame)) continue;
+		if (selected !== entry.frame) cellSelection = null;
+		page = entry.page;
+		selected = entry.frame;
+		Object.assign(selected, constrain(page, { type: selected.type, ...entry.before }));
+		change('Restored frame position and size');
+		$('#viewport').focus({ preventScroll: true });
+		$('.frame.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+		return;
+	}
+}
+
 function select(p,frame=null,cell=null,keepScroll=false){
   if(keepScroll && p===page && !frame && !selected)return;
   page=p;selected=frame;cellSelection=cell;draw();
   if(!keepScroll)document.getElementById('slot-'+p.id)?.scrollIntoView({block:'nearest',inline:'center'});
 }
 function pickProject(p){
+	geometryHistory.length = 0;
   project=p;page=p.pages[0];selected=null;cellSelection=null;signatureStatus='';canvasWidth=0;
   saveLibrary('Opened '+p.name);
   draw();
@@ -301,25 +356,52 @@ function paintReferences(references,key){
     }
   });
 }
-function renderTable(frame,p,tables){
-  const body=el('tbody',{},...frame.rows.map(r=>el('tr',{},...frame.columns.map(c=>{
-    const active=selected===frame&&cellSelection?.row===r.id&&cellSelection?.col===c.id;
-    const value=cellText(frame,r,c,tables,p);
-    const td=el('td',{'data-selected':active,title:value,onclick:e=>{e.stopPropagation();if(!active)select(p,frame,{row:r.id,col:c.id},true);},tabindex:0},value||'\u00a0');
-    td.classList.toggle('trailing-newline',/[\r\n]$/.test(value));
-    td.setAttribute('aria-label',c.label+' row '+(frame.rows.indexOf(r)+1));
-    td.addEventListener('focus',()=>showReferences(frame,{row:r.id,col:c.id}));
-    td.addEventListener('blur',()=>showReferences());
-    td.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(p,frame,{row:r.id,col:c.id},true);$('#cell-entry')?.focus();}});
-    td.addEventListener('dblclick',e=>{e.stopPropagation();$('#cell-entry')?.focus();$('#cell-entry')?.select();});
-    const divider=rowDivider(r),line=divider.width+'pt solid '+(r.divider?'#242933':'#d5d9de');
-    td.style.borderTop=divider.top?line:'none';
-    td.style.borderBottom=divider.bottom?line:'none';
-    td.style.paddingBottom=(1.35+(r.spaceAfter??0))+'mm';
-    td.style.textAlign=c.align||'left';
-    if(r.bold)td.style.fontWeight='700';
-    return td;
-  }))));
+function editCell(p, frame, row, col) {
+	if (selected !== frame || cellSelection?.row !== row || cellSelection?.col !== col) {
+		select(p, frame, { row, col }, true);
+	}
+	const editor = $('#cell-entry');
+	editor.focus();
+	editor.select();
+}
+
+function renderTable(frame, p, tables) {
+	const body = el('tbody');
+	frame.rows.forEach((r, rowIndex) => {
+		const tr = el('tr');
+		const divider = rowDivider(r);
+		const line = divider.width + 'pt solid ' + (r.divider ? '#242933' : '#d5d9de');
+		frame.columns.forEach((c, colIndex) => {
+			const active = selected === frame && cellSelection?.row === r.id && cellSelection?.col === c.id;
+			const value = cellText(frame, r, c, tables, p);
+			const address = indexToAddress(colIndex) + (rowIndex + 1);
+			const td = el('td', {
+				'data-selected': active,
+				'aria-label': c.label + ' row ' + (rowIndex + 1),
+				title: value ? address + ' · ' + value : address,
+				tabindex: 0,
+				onclick: (event) => {
+					event.stopPropagation();
+					editCell(p, frame, r.id, c.id);
+				},
+				onkeydown: (event) => {
+					if (event.key !== 'Enter' && event.key !== ' ') return;
+					event.preventDefault();
+					editCell(p, frame, r.id, c.id);
+				},
+				onfocus: () => showReferences(frame, { row: r.id, col: c.id }),
+				onblur: () => showReferences()
+			}, value || '\u00a0');
+			td.classList.toggle('trailing-newline', /[\r\n]$/.test(value));
+			td.style.borderTop = divider.top ? line : 'none';
+			td.style.borderBottom = divider.bottom ? line : 'none';
+			td.style.paddingBottom = (1.35 + (r.spaceAfter ?? 0)) + 'mm';
+			td.style.textAlign = c.align || 'left';
+			if (r.bold) td.style.fontWeight = '700';
+			tr.append(td);
+		});
+		body.append(tr);
+	});
   const weights=frame.columns.map(c=>Number.isFinite(c.width)?clamp(c.width,1,100):100/frame.columns.length);
   const sum=weights.reduce((a,b)=>a+b,0);
   const widths=el('colgroup',{},...weights.map(n=>el('col',{style:'width:'+(100*n/sum)+'%'})));
@@ -501,7 +583,9 @@ function drawCanvas() {
 				'data-frame': f.id,
 				onclick: event => {
 					event.stopPropagation();
+					if (event.target.closest('.move, .grip')) return;
 					if (!isSelected) select(p, f, null, true);
+					if (f.type === 'text') $('#frame-text-entry')?.focus();
 				}
 			});
 			const content = renderers[f.type](f, p, tables);
@@ -517,11 +601,15 @@ function drawCanvas() {
 				});
 				const grip = btn('', () => {}, {
 					class: 'grip',
-					'aria-label': 'Resize ' + f.name
+					'aria-label': 'Resize ' + f.name,
+					title: 'Drag to resize. Hold Shift to change only width or height.'
 				});
 				frame.append(move, grip);
 			}
-			bindFrame(frame, f, p, guides, () => change('Frame geometry saved'), snapStep);
+			bindFrame(frame, f, p, guides, (origin) => {
+				viewport.focus({ preventScroll: true });
+				saveGeometry(p, f, origin);
+			}, snapStep);
 			sheet.append(frame);
 		}
 		const title = el('span', {class: 'sheet-title'}, 'PAGE ' + String(i + 1).padStart(2, '0'));
@@ -541,12 +629,21 @@ function drawCanvas() {
 	showReferences();
 }
 
-function setCell(frame,r,c,value){
-  try{
-    r.cells[c.id]=value.startsWith('=')?{value:'',formula:compileFormula(value,tableFrames(project),frame.id)}:{value};
-    if(!value.startsWith('=')&&value.includes('{{='))bindText(r.cells[c.id],tableFrames(project));
-    change('Cell saved');
-  }catch(e){status(e.message,true);}
+function setCell(frame, row, column, editor) {
+	const value = editor.value;
+	editor.removeAttribute('aria-invalid');
+	try {
+		const cell = value.startsWith('=')
+			? { value: '', formula: compileFormula(value, tableFrames(project), frame.id) }
+			: { value };
+		if (!cell.formula && value.includes('{{=')) bindText(cell, tableFrames(project));
+		row.cells[column.id] = cell;
+	} catch (error) {
+		editor.setAttribute('aria-invalid', 'true');
+		status(error.message, true);
+		return;
+	}
+	change('Cell saved');
 }
 function fontControls(frame){
   const family=frame.style?.fontFamily||defaultFontFamily(frame.type);
@@ -654,7 +751,6 @@ function tableControls(frame){
     frame.columns.splice(before&&c?colIdx:c?colIdx+1:frame.columns.length,0,nc);
     frame.rows.forEach(x=>x.cells[nc.id]={value:''});cellSelection={row:(r||frame.rows[0]).id,col:nc.id};change('Inserted column');
   };
-  const label=i=>i<26?String.fromCharCode(65+i):'A'+String.fromCharCode(65+i-26);
   const entry=r&&c?r.cells[c.id]:null;
   const shown=entry?.formula?formatFormula(entry.formula,tableFrames(project),frame.id):entry?.expressions?editableText(entry,tableFrames(project)):entry?.value??'';
   const refreshReferences=e=>{
@@ -667,13 +763,50 @@ function tableControls(frame){
     }
     showReferences(frame,{row:r.id,col:c.id},entry);
   };
-  const field=r&&c?ctrl('Cell '+label(colIdx)+(rowIdx+1),el('textarea',{
-    id:'cell-entry',rows:3,value:shown,
-    placeholder:c.format==='duration'?'2h 45m or 2:45h':'Text, {{shortcode}}, or formula. Shift+Enter for a new line.',
-    onfocus:refreshReferences,oninput:refreshReferences,onblur:refreshReferences,
-    onchange:e=>setCell(frame,r,c,e.target.value),
-    onkeydown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.target.blur();}},
-  })):el('p',{},'Select a header to edit its heading, or a cell to edit its value and row dividers.');
+	function cellKeydown(event) {
+		if (event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+		const editor = event.target;
+		if (event.key === 'Enter' && !event.shiftKey) {
+			event.preventDefault();
+			editor.blur();
+			return;
+		}
+		if (event.key !== 'Tab') return;
+		event.preventDefault();
+		const width = frame.columns.length;
+		const direction = event.shiftKey ? -1 : 1;
+		const next = rowIdx * width + colIdx + direction;
+		// Blur commits a changed value and may rebuild the inspector.
+		editor.blur();
+		if (editor.hasAttribute('aria-invalid')) {
+			editor.focus();
+			return;
+		}
+		if (next < 0 || next >= frame.rows.length * width) {
+			// At either end, resume normal Tab order in the rebuilt inspector.
+			const controls = focusableControls($('#properties'));
+			controls[controls.indexOf($('#cell-entry')) + direction]?.focus();
+			return;
+		}
+		editCell(page, frame, frame.rows[Math.floor(next / width)].id, frame.columns[next % width].id);
+		$('.frame.selected td[data-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+	}
+
+	const field = r && c
+		? ctrl('Cell ' + indexToAddress(colIdx) + (rowIdx + 1), el('textarea', {
+			id: 'cell-entry',
+			rows: 3,
+			value: shown,
+			placeholder: c.format === 'duration'
+				? '2h 45m or 2:45h'
+				: 'Text, {{shortcode}}, or formula. Shift+Enter for a new line.',
+			onfocus: refreshReferences,
+			oninput: refreshReferences,
+			onblur: refreshReferences,
+			onchange: (event) => setCell(frame, r, c, event.target),
+			onkeydown: cellKeydown
+		}))
+		: el('p', {}, 'Select a header to edit its heading, or a cell to edit its value and row dividers.');
   const header=c?input('Column heading',c.label,v=>{c.label=v;change('Column heading saved');},{id:'column-heading'}):null;
   header?.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}});
   const columnWidth=c?input('Column width weight',Number.isFinite(c.width)?c.width:Math.round(100/frame.columns.length),v=>{c.width=clamp(Number(v)||1,1,100);change();},{type:'number',min:1,max:100}):null;
@@ -705,7 +838,11 @@ function drawProperties(){
   const f=selected;
   const amount=defaultAmount(project);
   const example=amount?.type==='ref'?formatFormula(amount,tableFrames(project)):'=Items!E6';
-  const dimension=(text,k)=>input(text,f[k],v=>{if(v!==''&&Number.isFinite(Number(v))){f[k]=Number(v);Object.assign(f,constrain(page,f));change();}},{type:'number',step:.1});
+	const dimension = (label, key) => input(label, f[key], (value) => {
+		if (value !== '' && Number.isFinite(Number(value))) {
+			updateGeometry(f, { [key]: Number(value) });
+		}
+	}, { type: 'number', step: 0.1, 'data-geometry': key });
   target.append(group(types[f.type],input('Name',f.name,v=>{
     const clean=v.trim();if(!clean)return status('Name cannot be blank.',true);
     if(f.type==='table'&&tableFrames(project).some(t=>t!==f&&t.name.toLowerCase()===clean.toLowerCase()))return status('Use a unique table name.',true);
@@ -1309,15 +1446,44 @@ document.querySelectorAll('dialog').forEach(dialog=>setupDialog(dialog,$('#viewp
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));
 document.querySelectorAll('.menu button').forEach(x=>x.addEventListener('click',()=>x.closest('details').open=false));
 const exportMenu = $('details.menu');
+// A cell save redraws the canvas. Delay blur until the click has a target,
+// otherwise the element under the pointer disappears between down and up.
+$('#artboards').addEventListener('mousedown', (event) => {
+	if (event.button === 0 && document.activeElement.id === 'cell-entry') event.preventDefault();
+});
+$('#artboards').addEventListener('click', () => {
+	if (document.activeElement.id === 'cell-entry') document.activeElement.blur();
+}, true);
 document.addEventListener('click', event => {
 	if (exportMenu.open && !exportMenu.contains(event.target)) exportMenu.open = false;
 }, true);
-document.addEventListener('keydown',e=>{
-  if(preview||!selected||e.target.closest?.('input,textarea,select,button,dialog')||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
-  e.preventDefault();const step=e.shiftKey?10:1;
-  selected.x+=e.key==='ArrowRight'?step:e.key==='ArrowLeft'?-step:0;
-  selected.y+=e.key==='ArrowDown'?step:e.key==='ArrowUp'?-step:0;
-  Object.assign(selected,constrain(page,selected));change('Frame moved');
+document.addEventListener('keydown', (event) => {
+	if (preview || event.defaultPrevented || event.isComposing || $('dialog[open]')) return;
+	const { target, key } = event;
+	const editing = target.closest('input, textarea, select, [contenteditable]');
+	if (key === 'Escape' && target.matches('#frame-text-entry, #cell-entry')) {
+		target.blur();
+		return;
+	}
+	if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key.toLowerCase() === 'z') {
+		// A stepper refocuses its new input after saving a dimension.
+		const committed = target.dataset.geometry && target.value === String(selected?.[target.dataset.geometry]);
+		if (!geometryHistory.length || (editing && !committed)) return;
+		event.preventDefault();
+		undoGeometry();
+		return;
+	}
+	if (!selected || editing || target.closest('button')) return;
+	const step = event.shiftKey ? 10 : 1;
+	const moves = {
+		ArrowLeft: { x: selected.x - step },
+		ArrowRight: { x: selected.x + step },
+		ArrowUp: { y: selected.y - step },
+		ArrowDown: { y: selected.y + step }
+	};
+	if (!moves[key]) return;
+	event.preventDefault();
+	updateGeometry(selected, moves[key]);
 });
 draw();
 initialLayout.observe($('#artboards'));

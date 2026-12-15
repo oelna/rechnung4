@@ -96,18 +96,20 @@ export function bindFrame(element, frame, page, guides, onChange, getSnapSize) {
 			if (e.pointerId !== event.pointerId) return;
 			const dx = (e.clientX - startX) * scale;
 			const dy = (e.clientY - startY) * scale;
+			if (!firstAxis) {
+				if (!dx && !dy) return;
+				firstAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+			}
+			// Preserve the locked axis exactly, even if it is off the snap grid.
+			const horizontal = !e.shiftKey || firstAxis === 'x';
+			const vertical = !e.shiftKey || firstAxis === 'y';
 			const next = { ...origin };
 			if (resize) {
-				next.w = Math.min(page.width - origin.x, snap(origin.w + dx));
-				next.h = Math.min(page.height - origin.y, snap(origin.h + dy));
+				if (horizontal) next.w = Math.min(page.width - origin.x, snap(origin.w + dx));
+				if (vertical) next.h = Math.min(page.height - origin.y, snap(origin.h + dy));
 			} else {
-				if (!firstAxis) {
-					if (!dx && !dy) return;
-					firstAxis = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
-				}
-				// Leave the locked coordinate untouched, even if it is off the snap grid.
-				if (!e.shiftKey || firstAxis === 'x') next.x = snap(origin.x + dx);
-				if (!e.shiftKey || firstAxis === 'y') next.y = snap(origin.y + dy);
+				if (horizontal) next.x = snap(origin.x + dx);
+				if (vertical) next.y = snap(origin.y + dy);
 			}
 			Object.assign(frame, constrain(page, next));
 			position();
@@ -117,7 +119,7 @@ export function bindFrame(element, frame, page, guides, onChange, getSnapSize) {
 			element.removeEventListener('pointermove', move);
 			element.removeEventListener('pointerup', stop);
 			element.removeEventListener('pointercancel', stop);
-			onChange();
+			onChange(origin);
 		};
 		element.addEventListener('pointermove', move);
 		element.addEventListener('pointerup', stop);

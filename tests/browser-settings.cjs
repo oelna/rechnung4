@@ -123,12 +123,13 @@ const { chromium } = require('playwright');
 			await page.mouse.up();
 		};
 		const get = (key) => frame.evaluate((f, key) => parseFloat(f.style[key]), key);
-		const shiftDrag = async (horizontal) => {
-			const moving = horizontal ? 'left' : 'top';
-			const fixed = horizontal ? 'top' : 'left';
+		const shiftDrag = async (horizontal, selector = '.move') => {
+			const [xKey, yKey] = selector === '.grip' ? ['width', 'height'] : ['left', 'top'];
+			const moving = horizontal ? xKey : yKey;
+			const fixed = horizontal ? yKey : xKey;
 			const start = await get(moving),
 				locked = await get(fixed);
-			const box = await frame.locator('.move').boundingBox();
+			const box = await frame.locator(selector).boundingBox();
 			const x = box.x + box.width / 2,
 				y = box.y + box.height / 2;
 			const move = (along, across) =>
@@ -151,6 +152,24 @@ const { chromium } = require('playwright');
 		};
 		await shiftDrag(true);
 		assert.equal((await get('left')) % 2.5, 0);
+		await shiftDrag(true, '.grip');
+		await shiftDrag(false, '.grip');
+		await page.keyboard.press('Meta+z');
+		assert.equal(await get('height'), 27);
+		assert.notEqual(await get('width'), 82);
+		await page.keyboard.press('Meta+z');
+		assert.equal(await get('width'), 82);
+		assert.notEqual(await get('left'), 16);
+		await page.keyboard.press('Meta+z');
+		assert.equal(await get('left'), 16);
+		await page.keyboard.press('Shift+ArrowDown');
+		assert.equal(await get('top'), 36);
+		await page.keyboard.press('Control+z');
+		assert.equal(await get('top'), 26);
+		await page.getByLabel('X · mm', { exact: true }).press('ArrowUp');
+		assert.equal(await get('left'), 17);
+		await page.keyboard.press('Meta+z');
+		assert.equal(await get('left'), 16);
 		await drag('.move', 24, 18);
 		for (const key of ['left', 'top']) assert.equal((await get(key)) % 2.5, 0);
 		await drag('.grip', 25, 20);
