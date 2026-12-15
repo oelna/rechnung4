@@ -71,11 +71,24 @@
       <div id="properties"></div>
     </aside>
   </main>
-  <footer class="statusbar">
-    <button id="settings-open" class="icon" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settings-dialog"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
-    <div id="status" role="status">Ready</div><div id="metrics"></div>
-    <label>Zoom <select id="zoom"><option value=".55">55%</option><option value=".7" selected>70%</option><option value=".85">85%</option><option value="1">100%</option><option value="1.25">125%</option></select></label>
-  </footer>
+	<footer class="statusbar">
+		<button id="settings-open" class="icon" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settings-dialog">
+			<svg aria-hidden="true"><use href="#i-settings"/></svg>
+		</button>
+		<span id="app-version"><!-- VERSION_PLACEHOLDER --></span>
+		<div id="status" role="status">Ready</div>
+		<div id="metrics"></div>
+		<label>
+			Zoom
+			<select id="zoom">
+				<option value=".55">55%</option>
+				<option value=".7" selected>70%</option>
+				<option value=".85">85%</option>
+				<option value="1">100%</option>
+				<option value="1.25">125%</option>
+			</select>
+		</label>
+	</footer>
   <dialog id="settings-dialog">
     <header><h2>Settings</h2><button type="button" data-close>Cancel</button></header>
     <form id="settings-form" class="dialog-body">

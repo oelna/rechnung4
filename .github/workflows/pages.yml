@@ -1,0 +1,59 @@
+name: Deploy Invoice Studio to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare site with the deployed commit
+        shell: bash
+        run: |
+          mkdir _site
+          cp -R src vendor docs studio.css verify.html _site/
+
+          short_sha="${GITHUB_SHA:0:7}"
+          commit_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commit/${GITHUB_SHA}"
+          link="<a href=\"${commit_url}\" target=\"_blank\" rel=\"noopener noreferrer\" title=\"Commit ${GITHUB_SHA}\">${short_sha}</a>"
+          grep -Fq '<!-- VERSION_PLACEHOLDER -->' index.html
+          sed "s|<!-- VERSION_PLACEHOLDER -->|${link}|" index.html > _site/index.html
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5

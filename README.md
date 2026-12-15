@@ -19,6 +19,17 @@ the HTML file: native modules need a web server. WebCrypto signing needs
 localhost or HTTPS. Saved projects are local to the browser profile and URL
 origin; use one consistent URL. This server is only for local use.
 
+## GitHub Pages
+
+Pushes to `main` run the [Pages workflow](.github/workflows/pages.yml).
+You can also run it manually from Actions. In **Settings → Pages**, select
+**GitHub Actions** as the publishing source.
+
+The workflow stages the app, verifier and documentation in `_site` and
+replaces `<!-- VERSION_PLACEHOLDER -->` in the staged `index.html`. The
+seven-character version beside Settings links to the exact commit used
+for that deployment. Local copies show `local` and need no build step.
+
 ## Quick start
 
 - In the starter spreadsheet, edit the rate in **Rates** (initially €60/hour)

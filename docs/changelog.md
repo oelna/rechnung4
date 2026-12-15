@@ -2,6 +2,8 @@
 
 ## 2026-12-15
 
+- GitHub Pages now builds with Actions. The status bar beside Settings
+  links to the deployed commit. Local copies show `local`.
 - **Signing → Payload template** now saves an editable template with each
   project. Preview the exact signed text or reset to the compact five-line
   default. New signature frames are 8 mm high. Previously signed projects
