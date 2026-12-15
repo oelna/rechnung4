@@ -81,6 +81,10 @@ origin; use one consistent URL. This server is only for local use.
   **Projects** also creates, opens and deletes browser-saved invoices. Export
   native JSON backups regularly: clearing browser storage removes local projects. A duplicate
   import is opened as a new project rather than replacing the saved one.
+- Open **Settings** with the gear in the bottom-left corner. Grid spacing
+  defaults to 5 mm and snapping for moves and resizes defaults to 1 mm.
+  Both accept fractional millimeters and apply to all projects in this
+  browser. Use **Grid** and **Snap** to toggle them independently.
 - Scroll past either side of the page or below the last page to position
   the document in the canvas. Select a page in **Pages** to center it
   horizontally. The extra space only appears on screen.
@@ -169,6 +173,7 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-proof.cjs` with Poppler's
 Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom mappings across XML export and signing.
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
+Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
 Run `tests/browser-viewport.cjs` for canvas scrolling, zoom and print layout.
 Run `tests/browser-dialogs.cjs` with the same setup to check dragging,
 collapsing and retaining drafts in nested dialogs.

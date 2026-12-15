@@ -3,7 +3,7 @@ export function constrain(page,rect){
   const w=clamp(rect.w,Math.min(12,page.width),page.width),h=clamp(rect.h,Math.min(rect.type==='text'?1:8,page.height),page.height);
   return {x:clamp(rect.x,0,page.width-w),y:clamp(rect.y,0,page.height-h),w,h};
 }
-export function bindFrameDrag(element,frame,page,enabled,onChange) {
+export function bindFrameDrag(element,frame,page,enabled,onChange,getSnapSize) {
   element.addEventListener('pointerdown',event=>{
     if(event.button!==0||!enabled())return;
     if(!event.target.closest('.move')&&!event.target.closest('.grip'))return;
@@ -12,7 +12,8 @@ export function bindFrameDrag(element,frame,page,enabled,onChange) {
     const scale=page.width/sheet.width;
     const origin={type:frame.type,x:frame.x,y:frame.y,w:frame.w,h:frame.h};
     const startX=event.clientX,startY=event.clientY,resize=Boolean(event.target.closest('.grip'));
-    const snap=n=>document.querySelector('#snap').checked?Math.round(n):Math.round(n*10)/10;
+    const step=getSnapSize();
+    const snap=n=>Number((Math.round(n/step)*step).toFixed(6));
     element.setPointerCapture(event.pointerId);
     const move=e=>{
       const dx=(e.clientX-startX)*scale,dy=(e.clientY-startY)*scale;

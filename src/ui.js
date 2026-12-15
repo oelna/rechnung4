@@ -3,7 +3,7 @@ import * as signing from './signing.js';
 import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
 import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
-import {loadProjects,saveProjects,importProject,download} from './storage.js';
+import {loadProjects,saveProjects,importProject,download,loadSettings,saveSettings,defaultSettings,spacingLimits} from './storage.js';
 import {bindFrameDrag,position,constrain,setupPrint,clamp} from './layout.js';
 import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField,referenceBounds} from './formulas.js';
 import {invoiceFromProject,invoiceTotals,invoiceNumber,resolveItemGroup,checkTotals} from './invoice.js';
@@ -31,14 +31,17 @@ const ctrl=(label,input)=>el('label',{class:'field'},label,input);
 const input=(label,value,update,opts={})=>{
   if(opts.type!=='number'||!label.endsWith('· mm'))return ctrl(label,el('input',{...opts,value,onchange:e=>update(e.target.value)}));
   const fieldId='mm-'+label.toLowerCase().replace(/[^a-z]+/g,'-');
+  // Dialog fields use normal form submission. Only live inspector edits redraw on change.
+  const field=el('input',{...opts,id:fieldId,class:'mm-input',step:update?1:'any',value});
   let committing=false;
   const commit=value=>{
+    if(!update){field.value=value;return;}
     if(committing)return;
     committing=true;
     try{field.value=value;update(value);document.getElementById(fieldId)?.focus({preventScroll:true});}
     finally{committing=false;}
   };
-  const field=el('input',{...opts,id:fieldId,class:'mm-input',step:1,value,onchange:e=>commit(e.target.value)});
+  if(update)field.onchange=e=>commit(e.target.value);
   const step=(direction,shift)=>{
     const current=Number(field.value);
     if(!Number.isFinite(current))return;
@@ -47,7 +50,7 @@ const input=(label,value,update,opts={})=>{
   };
   field.addEventListener('keydown',e=>{
     if(e.key==='ArrowUp'||e.key==='ArrowDown'){e.preventDefault();step(e.key==='ArrowUp'?1:-1,e.shiftKey);}
-    if(e.key==='Tab'&&field.value!==String(value)){
+    if(update&&e.key==='Tab'&&field.value!==String(value)){
       // Saving redraws the inspector. Preserve the intended tab destination.
       const focusable=()=>[...document.querySelectorAll('input,select,textarea,button,a[href],summary,[tabindex]')].filter(node=>node.tabIndex>=0&&!node.disabled&&node.getClientRects().length&&!node.closest('[inert]'));
       const nodes=focusable(),next=nodes.indexOf(field)+(e.shiftKey?-1:1),targetId=nodes[next]?.id;
@@ -85,6 +88,8 @@ let activeId;try{activeId=localStorage.getItem('invoice-studio:active');}catch{}
 let project=projects.find(p=>p.id===activeId)||projects[0];
 let page=project.pages[0], selected=null, cellSelection=null, zoom=.7, signatureStatus='', keys=null;
 let preview=false;
+let settings=loadSettings();
+const snapStep=()=>$('#snap').checked?settings.snapSize:0.1;
 function setPreview(enabled){
   preview=enabled;
   document.body.classList.toggle('preview',preview);
@@ -117,6 +122,7 @@ function persist(msg='Saved in this browser'){
 }
 function change(msg){if(project.signature)signatureStatus='';persist(msg);draw();if(project.signature)checkSignature();}
 function select(p,frame=null,cell=null,keepScroll=false){
+  if(keepScroll && p===page && !frame && !selected)return;
   page=p;selected=frame;cellSelection=cell;draw();
   if(!keepScroll)document.getElementById('slot-'+p.id)?.scrollIntoView({block:'nearest',inline:'center'});
 }
@@ -415,10 +421,10 @@ function renderSignature(frame){
 const renderers={text:renderText,table:renderTable,girocode:renderQR,signature:renderSignature};
 let canvasWidth=0;
 function centerCanvas(){
-  const viewport=$('#viewport'), slot=$('#artboards .slot');
-  if(!slot || !viewport.clientWidth || !slot.offsetWidth)return false;
-  const sheet=slot.getBoundingClientRect(), view=viewport.getBoundingClientRect();
-  viewport.scrollLeft+=sheet.left+sheet.width/2-view.left-viewport.clientWidth/2;
+  const viewport=$('#viewport');
+  const range=viewport.scrollWidth-viewport.clientWidth;
+  if(!viewport.clientWidth || range<=0)return false;
+  viewport.scrollLeft=range/2;
   return true;
 }
 // A hidden tab or embedding panel can have no scroll range at startup.
@@ -430,15 +436,19 @@ function drawCanvas(){
   const boards=$('#artboards'),tables=tableFrames(project);
   const viewport=$('#viewport');
   const width=Math.max(...project.pages.map(p=>p.width))*zoom;
+  // WebKit can reset the scroll position while replaceChildren rebuilds the pages.
+  const left=viewport.scrollLeft,top=viewport.scrollTop;
   // With half a viewport of space on each side, scrollLeft measures the
   // position under the viewport centre relative to the widest page.
   let anchor=.5;
   if(canvasWidth && width!==canvasWidth){
     const range=viewport.scrollWidth-viewport.clientWidth;
     // Keep pixel rounding from accumulating over repeated zoom changes.
-    if(range>0 && Math.abs(viewport.scrollLeft-range/2)>1)anchor=viewport.scrollLeft/range;
+    if(range>0 && Math.abs(left-range/2)>1)anchor=left/range;
   }
+  boards.style.setProperty('--page-span',width+'mm');
   boards.classList.toggle('grid',$('#grid').checked);
+  boards.style.setProperty('--grid-size',settings.gridSize+'mm');
   boards.replaceChildren(...project.pages.map((p,i)=>{
     const slot=el('div',{class:'slot',id:'slot-'+p.id});
     slot.style.setProperty('--sheet-w',p.width+'mm');slot.style.setProperty('--sheet-h',p.height+'mm');slot.style.setProperty('--zoom',zoom);slot.style.page='sheet'+i;
@@ -457,7 +467,7 @@ function drawCanvas(){
         const grip=btn('',()=>{}, {class:'grip','aria-label':'Resize '+f.name});
         frame.append(move,grip);
       }
-      bindFrameDrag(frame,f,p,()=>selected===f,()=>change('Frame geometry saved'));
+      bindFrameDrag(frame,f,p,()=>selected===f,()=>change('Frame geometry saved'),snapStep);
       sheet.append(frame);
     }
     slot.append(el('span',{class:'sheet-title'},'PAGE '+String(i+1).padStart(2,'0')),sheet);return slot;
@@ -465,8 +475,9 @@ function drawCanvas(){
   if(!canvasWidth){
     viewport.scrollTop=0;
     centerCanvas();
-  }else if(width!==canvasWidth){
-    viewport.scrollLeft=anchor*(viewport.scrollWidth-viewport.clientWidth);
+  }else{
+    viewport.scrollLeft=width===canvasWidth?left:anchor*(viewport.scrollWidth-viewport.clientWidth);
+    viewport.scrollTop=top;
   }
   canvasWidth=width;
   setupPrint(project.pages);
@@ -554,7 +565,7 @@ function drawProperties(){
       dropdown('Preset',[['','Custom'],...Object.keys(formats).map(k=>[k,k])],Object.entries(formats).find(([,v])=>v[0]===page.width&&v[1]===page.height)?.[0]||'',value=>{if(formats[value])resizePage(...formats[value]);}),
       cols(input('Width · mm',page.width,val=>resizePage(Number(val),page.height),{type:'number',min:50,max:1000,step:.1}),input('Height · mm',page.height,val=>resizePage(page.width,Number(val)),{type:'number',min:50,max:1000,step:.1})),
       row(btn('Rotate page',()=>resizePage(page.height,page.width)),btn('Delete page',()=>{if(confirm('Delete this page and its frames?')){project.pages.splice(project.pages.indexOf(page),1);page=project.pages[0];change();}},{disabled:project.pages.length===1,class:'danger'})));
-    target.append(paper,group('Canvas',el('p',{},'Select a frame to move it, resize it, or edit its content.'),el('p',{},'Grid: 5 mm. Snap: 1 mm. Arrow keys move a selected frame. Hold Shift to move by 10 mm.')));
+    target.append(paper,group('Canvas',el('p',{},'Select a frame to move it, resize it, or edit its content.'),el('p',{},'Grid '+settings.gridSize+' mm · Snap '+settings.snapSize+' mm'),el('p',{},'Arrow keys move a selected frame by 1 mm. Hold Shift to move by 10 mm.')));
     return;
   }
   const f=selected;
@@ -1056,6 +1067,25 @@ $('#zoom').addEventListener('change',e=>{
   drawCanvas();
 });
 $('#grid').addEventListener('change',()=>drawCanvas());
+function fillSettings(values){
+  const spacing=(label,name)=>input(label,values[name],null,{type:'number',name,required:true,...spacingLimits});
+  $('#canvas-settings').replaceChildren(spacing('Grid size · mm','gridSize'),spacing('Snap size · mm','snapSize'));
+}
+$('#settings-open').addEventListener('click',()=>{
+  fillSettings(settings);
+  $('#settings-dialog').showModal();
+});
+$('#settings-reset').addEventListener('click',()=>fillSettings(defaultSettings));
+$('#settings-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const {gridSize,snapSize}=event.currentTarget.elements;
+  settings={...settings,gridSize:gridSize.valueAsNumber,snapSize:snapSize.valueAsNumber};
+  $('#settings-dialog').close();
+  drawProperties();
+  drawCanvas();
+  try{saveSettings(settings);status('Settings saved in this browser');}
+  catch{status('Settings applied for this tab. Browser storage is unavailable.',true);}
+});
 $('#library-open').addEventListener('click',()=>{drawLibrary();$('#library').showModal();});
 $('#invoice-open').addEventListener('click',openInvoice);
 $('#invoice-mapping').addEventListener('click',()=>openMapping(invoiceDraft()));

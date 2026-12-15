@@ -17,6 +17,10 @@
     <symbol id="i-qr" viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h3v3h3v3h-6z"/></symbol>
     <symbol id="i-sign" viewBox="0 0 24 24"><path d="M4 16c5-14 8-11 5-2l-1 4c1 0 2-1 4-4 1 5 4-1 4 2h4M4 21h16"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24">
+      <path d="M10 2h4l.5 2.6 2 .9 2.3-1.4 2.8 2.8-1.4 2.3.8 1.8 2 .4v3.2l-2 .4-.8 1.8 1.4 2.3-2.8 2.8-2.3-1.4-2 .9L14 24h-4l-.5-2.6-2-.9-2.3 1.4-2.8-2.8 1.4-2.3L3 15l-2-.4v-3.2l2-.4.8-1.8-1.4-2.3 2.8-2.8 2.3 1.4 2-.9z" transform="translate(1.2 .3) scale(.9)"/>
+      <circle cx="12" cy="12" r="3.6"/>
+    </symbol>
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
     <symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
   </defs></svg>
@@ -32,8 +36,7 @@
       </div></details>
     </nav>
     <div class="docbar">
-      <label><span class="filename-icon" aria-hidden="true">▤</span><input id="project-name" aria-label="Project name" maxlength="160"></label>
-      <span class="doc-label">DESKTOP EDITION <span>01</span></span>
+      <input id="project-name" aria-label="Project name" maxlength="160">
     </div>
     <div class="controlbar">
       <span id="format-caption">A4 · Portrait</span>
@@ -63,7 +66,26 @@
       <div id="properties"></div>
     </aside>
   </main>
-  <footer class="statusbar"><div id="status" role="status">Ready</div><div id="metrics"></div><label>Zoom <select id="zoom"><option value=".55">55%</option><option value=".7" selected>70%</option><option value=".85">85%</option><option value="1">100%</option><option value="1.25">125%</option></select></label></footer>
+  <footer class="statusbar">
+    <button id="settings-open" class="icon" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settings-dialog"><svg aria-hidden="true"><use href="#i-settings"/></svg></button>
+    <div id="status" role="status">Ready</div><div id="metrics"></div>
+    <label>Zoom <select id="zoom"><option value=".55">55%</option><option value=".7" selected>70%</option><option value=".85">85%</option><option value="1">100%</option><option value="1.25">125%</option></select></label>
+  </footer>
+  <dialog id="settings-dialog">
+    <header><h2>Settings</h2><button type="button" data-close>Cancel</button></header>
+    <form id="settings-form" class="dialog-body">
+      <p>These preferences apply to all projects in this browser.</p>
+      <fieldset>
+        <legend>Canvas</legend>
+        <div id="canvas-settings" class="cols"></div>
+        <p>Grid size sets the distance between grid lines. Snap size sets the increments for dragging and resizing frames.</p>
+      </fieldset>
+      <footer>
+        <button type="button" id="settings-reset">Restore defaults</button>
+        <button type="submit" class="primary">Save settings</button>
+      </footer>
+    </form>
+  </dialog>
   <dialog id="library"><header><h2>Projects</h2><button type="button" data-close>Close</button></header><div class="dialog-body"><p>Saved in this browser. Export JSON to move a project or keep a backup.</p><div id="project-list"></div><footer><button id="project-import" type="button">Import JSON</button><button id="project-new" type="button" class="primary">New invoice</button><input id="import-file" type="file" accept=".json,application/json" hidden></footer></div></dialog>
   <dialog id="invoice-dialog"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><form id="invoice-form" class="dialog-body"><p>For XRechnung, <span class="dot missing"></span> means required and empty, <span class="dot filled"></span> means filled. Values are validated on export.</p><div id="invoice-fields"></div><footer><button type="button" id="invoice-mapping">XRechnung mapping</button><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
   <dialog id="key-dialog" aria-labelledby="signing-title"><header><h2 id="signing-title">Signing</h2><button type="button" data-close>Close</button></header><div id="key-panel" class="dialog-body"></div></dialog>

@@ -8,7 +8,14 @@ const {chromium} = require('playwright');
     page.setDefaultTimeout(5000);
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
-    await page.goto(process.env.STUDIO_URL||'http://127.0.0.1:4173/');
+    // Let the first layout settle before the async Girocode import redraws the canvas.
+    let resume;
+    const pending=new Promise(resolve=>{resume=resolve;});
+    await page.route('**/src/girocode.js',async route=>{
+      await pending;
+      await route.continue();
+    },{times:1});
+    await page.goto(process.env.STUDIO_URL||'http://127.0.0.1:4173/',{waitUntil:'domcontentloaded'});
     const viewport=page.locator('#viewport');
     const measure=()=>viewport.evaluate(view=>{
       const canvas=view.getBoundingClientRect();
@@ -25,8 +32,22 @@ const {chromium} = require('playwright');
       const v=await measure();
       assert.ok(Math.abs(v.left-v.right)<2,JSON.stringify(v));
     };
+    const clickPaper=async()=>{
+      const before=await measure();
+      const point=await viewport.evaluate(view=>{
+        const canvas=view.getBoundingClientRect(),sheet=view.querySelector('.sheet').getBoundingClientRect();
+        return {x:Math.max(canvas.left,sheet.left)+6,y:Math.max(canvas.top,sheet.top)+40};
+      });
+      await page.mouse.click(point.x,point.y);
+      await page.waitForFunction(()=>!document.querySelector('.frame.selected'));
+      assert.deepEqual(await measure(),before);
+    };
     await page.locator('.sheet').waitFor();
     await center();
+    resume();
+    await page.evaluate(async()=>{await import('./src/girocode.js');});
+    await center();
+    await clickPaper();
     for(const zoom of ['.55','1.25','.7']){
       await page.selectOption('#zoom',zoom);
       await center();
@@ -39,6 +60,11 @@ const {chromium} = require('playwright');
     assert.ok(right.right>=right.width/2-1 && right.bottom>=right.height/2-1,JSON.stringify(right));
     await viewport.evaluate(v=>v.scrollTo((v.scrollWidth-v.clientWidth)*.65,120));
     const panned=await measure();
+    await clickPaper();
+    await page.locator('.frame').first().evaluate(frame=>frame.click());
+    await page.locator('.frame.selected').waitFor();
+    await clickPaper();
+    assert.deepEqual(await measure(),panned);
     await page.getByLabel('Grid',{exact:true}).uncheck();
     assert.deepEqual(await measure(),panned);
     await page.click('#preview');
@@ -58,6 +84,7 @@ const {chromium} = require('playwright');
     await viewport.evaluate(v=>v.scrollLeft=0);
     await page.reload();
     await center();
+    await clickPaper();
     // Simulate an editor tab that only becomes visible after initialization.
     await page.addInitScript(()=>{
       document.addEventListener('readystatechange',()=>{

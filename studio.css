@@ -13,7 +13,7 @@ input[type=checkbox]{accent-color:#98c4ff}
 :focus-visible{outline:2px solid #8bc6ff;outline-offset:2px}
 svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .symbols{display:none}
-small,.doc-label,.caps{font-size:9px;font-weight:650;letter-spacing:.13em;color:var(--dim)}
+small,.caps{font-size:9px;font-weight:650;letter-spacing:.13em;color:var(--dim)}
 .topbar{display:flex;align-items:center;gap:12px;padding:0 16px 0 12px;border-bottom:1px solid var(--edge);background:#191a1d;z-index:5;min-width:0}
 .topbar nav{display:flex;align-items:center;gap:3px;flex:none;white-space:nowrap}
 .topbar nav button,.menu summary{background:transparent;border-color:transparent;padding:.43rem .75rem;list-style:none;border-radius:var(--radius)}
@@ -56,25 +56,21 @@ h2{font-size:13px;margin:0;font-weight:650}
 .stage{display:grid;grid-template-rows:minmax(0,1fr);background:var(--stage);min-width:0;min-height:0}
 .docbar,.controlbar{display:flex;align-items:center;gap:12px;padding-left:12px;border-left:1px solid #3c3f48;min-height:26px}
 .docbar{flex:1;min-width:120px}
-.docbar label{min-width:0;display:flex;gap:3px;align-items:center;flex:1}
 .docbar input{width:100%;background:transparent;border-color:transparent;overflow:hidden;text-overflow:ellipsis;font-weight:600}
-.filename-icon{color:#919daf}
-.doc-label{white-space:nowrap}
-.doc-label span{color:#a7b3c5;margin-left:4px}
 .controlbar{flex:none;color:#b6beca;font-size:11px;white-space:nowrap}
 .controlbar div{display:flex;gap:10px}
 .controlbar label{display:flex;align-items:center;gap:3px}
 #viewport{overflow:auto;min-width:0;min-height:0;background:radial-gradient(ellipse at 50% 0,#3e4148,#313338 85%)}
-#artboards{display:flex;align-items:center;flex-direction:column;gap:32px;width:max-content}
+#artboards{display:flex;align-items:center;flex-direction:column;gap:32px}
 @media screen{
-  /* Let every page edge reach the middle of the canvas, even when zoomed in. */
+  /* Keep half a viewport on either side, even while the pages are being replaced. */
   #viewport{container-type:size}
-  #artboards{padding:28px 50% 50cqh;min-height:125cqh;overflow:clip}
+  #artboards{width:calc(100% + var(--page-span));padding:28px 0 50cqh;min-height:125cqh;overflow:clip}
 }
 .slot{position:relative;flex:none;box-shadow:0 2px 6px #0005,0 16px 32px #0004}
 .sheet-title{position:absolute;bottom:calc(100% + 3px);left:0;color:#ced3df;font:10px system-ui}
 .sheet{position:relative;overflow:hidden;transform-origin:top left;background:#fff;color:#252730;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:Arial,sans-serif}
-.grid .sheet::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#a6bad62c 1px,transparent 1px),linear-gradient(to bottom,#a6bad62c 1px,transparent 1px);background-size:5mm 5mm}
+.grid .sheet::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#a6bad62c 1px,transparent 1px),linear-gradient(to bottom,#a6bad62c 1px,transparent 1px);background-size:var(--grid-size) var(--grid-size)}
 .grid .sheet::after{position:absolute;content:"";inset:14mm;border:1px dashed #9ca9bb80;pointer-events:none}
 .frame{position:absolute;z-index:1;outline:1px solid #4d86c338;touch-action:none}
 .frame:hover{outline-color:#4683c9aa}
@@ -119,6 +115,11 @@ h2{font-size:13px;margin:0;font-weight:650}
 .btn-row button{font-size:11px}
 .danger{color:#ffb1ba}
 .statusbar{display:flex;gap:12px;align-items:center;padding:0 12px;background:#191a1d;border-top:1px solid var(--edge);color:var(--muted);font-size:11px}
+#settings-open{width:28px;height:28px;margin-left:-2px;flex:none}
+#settings-open:hover{background:#343742;color:var(--fg)}
+#settings-dialog:not(.collapsed){width:min(440px,calc(100vw - 24px))}
+#settings-form footer{justify-content:space-between}
+#canvas-settings{gap:16px}
 .statusbar #status{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .statusbar #status.bad{color:#ff9dad}
 .statusbar select{padding:2px 5px;margin-left:4px}
@@ -154,13 +155,12 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 #key-panel [role=status]{color:var(--accent);overflow-wrap:anywhere}
 #key-panel .field-shortcode{font-size:11px}
 #project-list article{display:grid;grid-template-columns:1fr auto;gap:5px;margin:4px 0}
-@media(max-width:1200px){.doc-label{display:none}}
 @media(max-width:980px){.workbench{grid-template-columns:43px 139px minmax(230px,1fr) 228px}.topbar{gap:8px;padding-right:10px}.docbar,.controlbar{gap:8px;padding-left:8px}}
 @media(max-width:920px){#format-caption{display:none}.topbar nav button,.menu summary{padding-inline:.5rem}}
 @media(max-width:790px){.topbar{gap:6px;padding-inline:8px}.docbar{min-width:70px}#preview svg{display:none}}
 @media(max-width:710px){
   .topbar nav button,.menu summary,#preview,#print{padding-inline:.3rem}
-  .filename-icon,#print svg{display:none}
+  #print svg{display:none}
   .controlbar div{gap:3px}
   .docbar,.controlbar{padding-left:4px}
 }

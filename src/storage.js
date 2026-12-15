@@ -1,5 +1,21 @@
 import {readProject,id} from './model.js';
 const KEY='invoice-studio:projects:v1';
+const SETTINGS_KEY='invoice-studio:settings:v1';
+export const defaultSettings={gridSize:5,snapSize:1};
+export const spacingLimits={min:0.1,max:1000};
+
+export function loadSettings(){
+  const settings={...defaultSettings};
+  try{
+    const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
+    for(const key of ['gridSize','snapSize']){
+      const value=saved?.[key];
+      if(Number.isFinite(value)&&value>=spacingLimits.min&&value<=spacingLimits.max)settings[key]=value;
+    }
+  }catch{ /* Unavailable storage or invalid JSON leaves the defaults in effect. */ }
+  return settings;
+}
+export function saveSettings(settings){localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));}
 export function loadProjects(){
   const raw=localStorage.getItem(KEY);
   if(raw===null)return [];
