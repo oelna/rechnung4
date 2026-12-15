@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createProject,readProject,tableFrames} from '../src/model.js';
+import {createProject,duplicateProject,readProject,tableFrames} from '../src/model.js';
 import {invoiceFromProject,invoiceTotals} from '../src/invoice.js';
 import {buildXRechnung} from '../src/xrechnung.js';
 import {importProject} from '../src/storage.js';
@@ -21,6 +21,32 @@ test('sample round-trips through native JSON and visual totals agree with XML',(
   const invoice=invoiceFromProject(project);
   assert.deepEqual(invoiceTotals(invoice),{net:420,vat:79.8,total:499.8});
   assert.match(buildXRechnung(invoice),/<cbc:PayableAmount currencyID="EUR">499.80</);
+});
+test('duplicate invoices retain layout and references, with independent data, identity and dates',()=>{
+  const source=createProject(true);
+  source.createdAt=source.modifiedAt='2020-05-01T10:00:00.000Z';
+  source.signature={signature:'original'};
+  source.pages[0].frames[0].style.fontFamily='Georgia';
+  const copy=duplicateProject(source,[source]);
+  assert.notEqual(copy.id,source.id);
+  assert.equal(copy.name,source.name+' copy');
+  assert.equal(duplicateProject(source,[source,copy]).name,source.name+' copy 2');
+  assert.ok(Date.parse(copy.createdAt)>Date.parse(source.createdAt));
+  assert.equal(copy.modifiedAt,copy.createdAt);
+  assert.equal(copy.signature,undefined);
+  assert.equal(source.signature.signature,'original');
+  assert.deepEqual(copy.pages,source.pages);
+  assert.deepEqual(copy.exportSources,source.exportSources);
+  assert.deepEqual(invoiceFromProject(copy),invoiceFromProject(source));
+  assert.deepEqual(readProject(JSON.stringify(copy)),copy);
+  copy.pages[0].frames[0].style.fontFamily='Arial';
+  copy.invoice.buyer.name='New client';
+  assert.equal(source.pages[0].frames[0].style.fontFamily,'Georgia');
+  assert.equal(source.invoice.buyer.name,'Nordlicht Design');
+  source.name='x'.repeat(160);
+  const longCopy=duplicateProject(source,[source]);
+  assert.equal(longCopy.name,'x'.repeat(155)+' copy');
+  assert.equal(duplicateProject(source,[source,longCopy]).name,'x'.repeat(153)+' copy 2');
 });
 test('legacy quantity-based projects keep their layout and totals',()=>{
   const project=readProject(readFileSync(new URL('./fixtures/legacy-project.json',import.meta.url),'utf8'));

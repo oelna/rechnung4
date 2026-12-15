@@ -41,9 +41,9 @@ small,.caps{font-size:9px;font-weight:650;letter-spacing:.13em;color:var(--dim)}
 h2{font-size:13px;margin:0;font-weight:650}
 .left-panel .icon{height:27px;width:27px}
 #pages,#layers{padding:8px}
-#pages button,#layers button,#project-list button{display:flex;gap:8px;align-items:center;width:100%;background:transparent;border:1px solid transparent;text-align:left;color:#cbd0d9}
-#pages button:hover,#layers button:hover,#project-list button:hover{background:#2b3038}
-#pages button[aria-current=true],#layers button[aria-current=true]{border-color:#41546c;background:#303e50;color:#d9ebff}
+#pages button,#layers button,#project-list th button{display:flex;gap:8px;align-items:center;width:100%;background:transparent;border:1px solid transparent;text-align:left;color:#cbd0d9}
+#pages button:hover,#layers button:hover,#project-list th button:hover{background:#2b3038}
+#pages button[aria-current=true],#layers button[aria-current=true],#project-list th button[aria-current=true]{border-color:#41546c;background:#303e50;color:#d9ebff}
 #pages button span:nth-child(2),#layers button span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .thumb{height:30px;width:23px;background:#d7dce5;flex:none;border:1px solid #f5f7fb;border-radius:1px;display:grid;place-items:center;color:#455062;font-size:10px}
 #layers button svg{flex:none;color:#b9c9de;width:14px;height:14px}
@@ -154,7 +154,17 @@ dialog legend{color:#b8d8ff;padding:0 5px}
 #key-panel .key-readout textarea{min-height:68px;white-space:pre-wrap;overflow-wrap:anywhere}
 #key-panel [role=status]{color:var(--accent);overflow-wrap:anywhere}
 #key-panel .field-shortcode{font-size:11px}
-#project-list article{display:grid;grid-template-columns:1fr auto;gap:5px;margin:4px 0}
+#library:not(.collapsed){width:min(820px,calc(100vw - 24px))}
+#project-list{width:100%;border-collapse:collapse;text-align:left}
+#project-list th,#project-list td{padding:8px 6px;border-bottom:1px solid var(--edge)}
+#project-list thead th{position:sticky;top:-4px;background:var(--panel);color:var(--muted);font-size:12px;font-weight:600}
+#project-list th:first-child{width:100%;padding-left:0}
+#project-list th button{font-weight:500;overflow-wrap:anywhere;min-width:9rem}
+#project-list time{display:block;color:#cbd0d9;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#project-list :is(th,td):last-child{white-space:nowrap;text-align:right;padding-right:0}
+#project-list .danger{margin-left:6px;color:#ff9097;border-color:#6b393f;background:#382329}
+#project-list .danger:hover{background:#592a32;color:#ffc1c5}
+@media(max-width:740px){#project-list time{min-width:6.5rem;white-space:normal}}
 @media(max-width:980px){.workbench{grid-template-columns:43px 139px minmax(230px,1fr) 228px}.topbar{gap:8px;padding-right:10px}.docbar,.controlbar{gap:8px;padding-left:8px}}
 @media(max-width:920px){#format-caption{display:none}.topbar nav button,.menu summary{padding-inline:.5rem}}
 @media(max-width:790px){.topbar{gap:6px;padding-inline:8px}.docbar{min-width:70px}#preview svg{display:none}}

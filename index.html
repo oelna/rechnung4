@@ -91,7 +91,24 @@
       </footer>
     </form>
   </dialog>
-  <dialog id="library"><header><h2>Projects</h2><button type="button" data-close>Close</button></header><div class="dialog-body"><p>Saved in this browser. Export JSON to move a project or keep a backup.</p><div id="project-list"></div><footer><button id="project-import" type="button">Import JSON</button><button id="project-new" type="button" class="primary">New invoice</button><input id="import-file" type="file" accept=".json,application/json" hidden></footer></div></dialog>
+  <dialog id="library">
+    <header><h2>Projects</h2><button type="button" data-close>Close</button></header>
+    <div class="dialog-body">
+      <p>Saved in this browser. Export JSON to move a project or keep a backup.</p>
+      <table id="project-list" aria-label="Saved projects">
+        <thead><tr>
+          <th scope="col">Project</th><th scope="col">Created</th>
+          <th scope="col">Last modified</th><th scope="col">Actions</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <footer>
+        <button id="project-import" type="button">Import JSON</button>
+        <button id="project-new" type="button" class="primary">New invoice</button>
+        <input id="import-file" type="file" accept=".json,application/json" hidden>
+      </footer>
+    </div>
+  </dialog>
   <dialog id="invoice-dialog"><header><h2>Invoice data</h2><button type="button" data-close>Cancel</button></header><form id="invoice-form" class="dialog-body"><p>For XRechnung, <span class="dot missing"></span> means required and empty, <span class="dot filled"></span> means filled. Values are validated on export.</p><div id="invoice-fields"></div><footer><button type="button" id="invoice-mapping">XRechnung mapping</button><button class="primary" type="submit">Apply invoice data</button></footer></form></dialog>
   <dialog id="key-dialog" aria-labelledby="signing-title"><header><h2 id="signing-title">Signing</h2><button type="button" data-close>Close</button></header><div id="key-panel" class="dialog-body"></div></dialog>
   <dialog id="mapping-dialog" aria-labelledby="mapping-title">

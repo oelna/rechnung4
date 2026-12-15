@@ -2,7 +2,7 @@ import {setupDialog} from './dialogs.js';
 import * as signing from './signing.js';
 import {compileMapping, mappingValues, itemFields, totalFields} from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
-import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
+import {id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame, createProject, duplicateProject, tableFrames, uniqueTableName, defaultFontFamily} from './model.js';
 import {loadProjects,saveProjects,importProject,download,loadSettings,saveSettings,defaultSettings,spacingLimits} from './storage.js';
 import {bindFrameDrag,position,constrain,setupPrint,clamp} from './layout.js';
 import {compileFormula,formatFormula,evaluateCell,evaluateFormula,cellReferences,formulaReferences,invoiceField,referenceBounds} from './formulas.js';
@@ -107,18 +107,22 @@ let payment=null, xml=null;
 const money=x=>Number(x).toLocaleString('en-IE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
 const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false})+' €';
 const serial=()=>invoiceFromProject(project);
-const safeName=()=> (project.invoice.number||project.name||'invoice').replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,100);
+const safeName=(name,limit=100)=> (name||'invoice').replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,limit);
 const pdfName=()=>[project.invoice.number.trim()||project.name.trim()||'invoice',project.invoice.buyer.name.trim()].filter(Boolean).join(' - ').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/g,'').slice(0,180)||'invoice';
 let titleBeforePrint=null;
 function preparePrintTitle(){if(titleBeforePrint===null)titleBeforePrint=document.title;document.title=pdfName();}
 function restorePrintTitle(){if(titleBeforePrint!==null){document.title=titleBeforePrint;titleBeforePrint=null;}}
 window.addEventListener('beforeprint',preparePrintTitle);
 window.addEventListener('afterprint',restorePrintTitle);
-function persist(msg='Saved in this browser'){
+function saveLibrary(msg){
   try {
     if(storageError){status('Existing browser storage could not be read. Export this project to save changes.',true);return;}
     saveProjects(projects);localStorage.setItem('invoice-studio:active',project.id);status(msg);
   }catch(e){status('Could not save. Export JSON to keep your changes. '+e.message,true);}
+}
+function persist(msg='Saved in this browser'){
+  project.modifiedAt=new Date().toISOString();
+  saveLibrary(msg);
 }
 function change(msg){if(project.signature)signatureStatus='';persist(msg);draw();if(project.signature)checkSignature();}
 function select(p,frame=null,cell=null,keepScroll=false){
@@ -126,7 +130,12 @@ function select(p,frame=null,cell=null,keepScroll=false){
   page=p;selected=frame;cellSelection=cell;draw();
   if(!keepScroll)document.getElementById('slot-'+p.id)?.scrollIntoView({block:'nearest',inline:'center'});
 }
-function pickProject(p){project=p;page=p.pages[0];selected=null;cellSelection=null;signatureStatus='';canvasWidth=0;change('Opened '+p.name);}
+function pickProject(p){
+  project=p;page=p.pages[0];selected=null;cellSelection=null;signatureStatus='';canvasWidth=0;
+  saveLibrary('Opened '+p.name);
+  draw();
+  if(p.signature)checkSignature();
+}
 function newFrame(type){
   let f;
   if(type==='text')f=makeText('Text frame','Edit this text in Properties.',16,26,82,27);
@@ -608,14 +617,33 @@ function resizePage(width,height){
   page.width=Math.round(width*10)/10;page.height=Math.round(height*10)/10;
   page.frames.forEach(f=>Object.assign(f,constrain(page,f)));change('Page dimensions saved');
 }
+const projectDateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
+function projectDate(value){
+  if(typeof value!=='string'||!Number.isFinite(Date.parse(value)))return el('span',{title:'Date unavailable'},'—');
+  const date=new Date(value);
+  return el('time',{datetime:date.toISOString(),title:date.toLocaleString()},projectDateFormat.format(date));
+}
+function addProject(p){
+  projects.push(p);
+  $('#library').close();
+  pickProject(p);
+}
+function deleteProject(p){
+  if(!confirm('Delete '+p.name+' from this browser?'))return;
+  projects=projects.filter(x=>x!==p);
+  if(!projects.length)projects=[createProject()];
+  if(p===project)pickProject(projects[0]);else saveLibrary('Deleted '+p.name);
+  drawLibrary();
+}
 function drawLibrary(){
-  $('#project-list').replaceChildren(...projects.map(p=>el('article',{},
-    btn(p.name,()=>{$('#library').close();pickProject(p);},{'aria-current':p===project,title:'Open '+p.name}),
-    btn('Delete',()=>{if(!confirm('Delete '+p.name+' from this browser?'))return;
-      projects=projects.filter(x=>x!==p);if(!projects.length)projects=[createProject()];
-      if(p===project)pickProject(projects[0]);else persist('Deleted '+p.name);
-      drawLibrary();
-    },{class:'danger','aria-label':'Delete '+p.name}))));
+  $('#project-list tbody').replaceChildren(...projects.map(p=>el('tr',{},
+    el('th',{scope:'row'},btn(p.name,()=>{$('#library').close();pickProject(p);},{'aria-current':p===project,title:'Open '+p.name})),
+    el('td',{},projectDate(p.createdAt)),el('td',{},projectDate(p.modifiedAt)),
+    el('td',{},
+      btn('Duplicate',()=>addProject(duplicateProject(p,projects)),{'aria-label':'Duplicate '+p.name}),
+      btn('Delete',()=>deleteProject(p),{class:'danger','aria-label':'Delete '+p.name})
+    )
+  )));
 }
 function invoiceDraft(){
   const invoice=structuredClone(project.invoice);
@@ -1056,7 +1084,7 @@ async function exportXml(){
     const inv=serial();
     const errors=xml.validateInvoice(inv);
     if(errors.length){box.replaceChildren(el('p',{},'Correct these invoice fields before exporting:'),el('ul',{},...errors.map(e=>el('li',{},e))),row(btn('Open invoice data',()=>{dialog.close();openInvoice();})));dialog.showModal();return;}
-    download(safeName()+'.xml',xml.buildXRechnung(inv),'application/xml');status('XRechnung XML downloaded');
+    download(safeName(project.invoice.number||project.name)+'.xml',xml.buildXRechnung(inv),'application/xml');status('XRechnung XML downloaded');
   }catch(e){box.replaceChildren(el('p',{},e.message),btn('XRechnung mapping',()=>{dialog.close();openMapping();}));dialog.showModal();}
 }
 
@@ -1100,14 +1128,14 @@ $('#invoice-form').addEventListener('submit',e=>{
   project.invoice=invoiceDraft();
   $('#invoice-dialog').close();change('Invoice data saved');
 });
-$('#project-new').addEventListener('click',()=>{const p=createProject();projects.push(p);$('#library').close();pickProject(p);});
+$('#project-new').addEventListener('click',()=>addProject(createProject()));
 $('#project-import').addEventListener('click',()=>$('#import-file').click());
 $('#import-file').addEventListener('change',async e=>{
   try{const file=e.target.files[0];if(!file)return;if(file.size>8_000_000)throw Error('Project exceeds the 8 MB import limit.');
-    const imported=importProject(await file.text(),projects);projects.push(imported);$('#library').close();pickProject(imported);
+    addProject(importProject(await file.text(),projects));
   }catch(err){alert(err.message);}finally{e.target.value='';}
 });
-$('#export-json').addEventListener('click',()=>{download(safeName()+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
+$('#export-json').addEventListener('click',()=>{download(safeName(project.name,160)+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
 $('#mapping-open').addEventListener('click',()=>openMapping());
 $('#export-xml').addEventListener('click',exportXml);
 $('#keys-open').addEventListener('click',openKeys);

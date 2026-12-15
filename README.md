@@ -76,11 +76,17 @@ origin; use one consistent URL. This server is only for local use.
   **Space after · mm** adds bottom padding to every cell in the selected row,
   with or without a divider. Blank lines, including trailing empty lines, are
   preserved in table cells and text frames.
-- To reopen an exported project, choose **Projects → Import JSON** and select
-  its `.invoice.json` file. PDF and XRechnung XML exports cannot be imported.
-  **Projects** also creates, opens and deletes browser-saved invoices. Export
-  native JSON backups regularly: clearing browser storage removes local projects. A duplicate
-  import is opened as a new project rather than replacing the saved one.
+- In **Projects**, click a project name to open it. **Created** and **Last
+  modified** show local dates and times. A dash means the date is unknown.
+- Click **Duplicate** on any row to open an independent, unsigned copy with
+  the same layout, fonts, formulas, mappings and invoice data. The name
+  ends in “copy” or “copy 2” for a second copy. Review the invoice number,
+  dates and recipient before sending the new invoice.
+- Export project JSON regularly to back up your work. The filename uses
+  the project name. Clearing browser storage removes local projects.
+  To reopen a backup, choose **Projects → Import JSON** and select its
+  `.invoice.json` file. Importing an existing project opens a separate copy.
+  PDF and XRechnung XML exports cannot be imported.
 - Open **Settings** with the gear in the bottom-left corner. Grid spacing
   defaults to 5 mm and snapping for moves and resizes defaults to 1 mm.
   Both accept fractional millimeters and apply to all projects in this
@@ -179,6 +185,7 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
 Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
+Run `tests/browser-projects.cjs` to check duplication, dates and project management.
 Run `tests/browser-viewport.cjs` for canvas scrolling, zoom and print layout.
 Run `tests/browser-dialogs.cjs` with the same setup to check dragging,
 collapsing and retaining drafts in nested dialogs.

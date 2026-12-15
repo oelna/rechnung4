@@ -32,9 +32,25 @@ export function makeFrame(type,name){
   }
   return {...base(type,name,20,180,35,35),bindings:{}};
 }
+function projectIdentity(name){
+  const now=new Date().toISOString();
+  return {id:id(),name,createdAt:now,modifiedAt:now};
+}
+export function duplicateProject(source,projects){
+  const names=new Set(projects.map(p=>p.name));
+  const base=source.name.trimEnd()||'Untitled invoice';
+  // Reserve room for the suffix within the project name field's 160-character limit.
+  const withSuffix=suffix=>base.slice(0,160-suffix.length).trimEnd()+suffix;
+  let name=withSuffix(' copy');
+  for(let n=2;names.has(name);n++)name=withSuffix(' copy '+n);
+  // Keep the internal IDs that formulas and mappings reference within this document.
+  const copy=structuredClone(source);
+  delete copy.signature;
+  return Object.assign(copy,projectIdentity(name));
+}
 export function createProject(demo=false) {
   const page=makePage();
-  const project={version:1,id:id(),name:demo?'Studio invoice · sample':'Untitled invoice',pages:[page],invoice:{number:demo?'INV-2026-001':'',issueDate:today(),dueDate:'',deliveryDate:'',buyerReference:'',currency:'EUR',seller:blankParty(),buyer:blankParty()}};
+  const project={version:1,...projectIdentity(demo?'Studio invoice · sample':'Untitled invoice'),pages:[page],invoice:{number:demo?'INV-2026-001':'',issueDate:today(),dueDate:'',deliveryDate:'',buyerReference:'',currency:'EUR',seller:blankParty(),buyer:blankParty()}};
   if(demo){
     Object.assign(project.invoice,{issueDate:'2026-12-06',deliveryDate:'2026-12-03',dueDate:'2027-01-05',buyerReference:'STUDIO-2026'});
     Object.assign(project.invoice.seller,{name:'Studio Linden',street:'Lindenstraße 12',city:'Mannheim',postcode:'68163',email:'studio@example.com',endpoint:'studio@example.com',vatId:'DE123456789',contactName:'Studio Linden',phone:'+49 621 000000',iban:'DE89370400440532013000'});
