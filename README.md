@@ -39,7 +39,9 @@ origin; use one consistent URL. This server is only for local use.
   use Alt + arrow keys to move the dialog.
 - Select a page or layer in the left panels. Add a text, table, Girocode or
   signature frame from the tool strip. Drag the selected frame’s blue label to
-  move it, or drag its bottom-right corner to resize it. The Properties panel
+  move it, or drag its bottom-right corner to resize it. Hold **Shift** while
+  moving a frame to stay on the horizontal or vertical axis of the first
+  movement. Release **Shift** to move freely. The Properties panel
   accepts precise dimensions in mm. It also controls page formats and layer order.
   Millimeter steppers change values by 1 mm, or 10 mm while holding Shift.
   This also works with the input's up/down arrow keys; fractional values can
@@ -87,6 +89,20 @@ origin; use one consistent URL. This server is only for local use.
   To reopen a backup, choose **Projects → Import JSON** and select its
   `.invoice.json` file. Importing an existing project opens a separate copy.
   PDF and XRechnung XML exports cannot be imported.
+- **Export → InDesign IDML** downloads an editable document with one
+  spread per page. Page sizes, frame positions and dimensions use the
+  document measurements, independent of zoom. Text frames and native
+  table cells contain the values shown in print, including any visible
+  formula errors. Formulas and shortcodes become static text. Keep the
+  project JSON for later calculations or changes in Invoice Studio.
+  - The exporter maps fonts to Arial, Courier New or Times New Roman.
+    It preserves basic emphasis, alignment, column widths and row rules.
+    Review line wrapping, table spacing and overset text in InDesign.
+    The grid and margin guides are editor-only.
+  - Girocodes become empty graphic frames at the original size and position.
+    Replace the artwork before sending. Verified signatures become static
+    text for the original data. Unavailable signatures leave empty frames.
+    The export report identifies affected frames by page and name.
 - Open **Settings** with the gear in the bottom-left corner. Grid spacing
   defaults to 5 mm and snapping for moves and resizes defaults to 1 mm.
   Both accept fractional millimeters and apply to all projects in this
@@ -158,6 +174,8 @@ origin; use one consistent URL. This server is only for local use.
   and conversion of older projects to editable spreadsheets.
 - `src/duration.js`: duration parsing and display.
 - `src/invoice.js` / `src/money.js`: structured export and decimal arithmetic.
+- `src/idml.js` builds the IDML package on demand from project geometry
+  and rendered print content. It runs locally with no additional dependencies.
 - `src/xrechnung.js`, `src/girocode.js`, `src/signing.js`: export, payment QR,
   and cryptography, respectively. QR encoding is the single vendored runtime
   dependency, with its license intact.
@@ -186,6 +204,13 @@ Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cj
 for seller details, page fields and password-protected key storage and recovery.
 Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
 Run `tests/browser-projects.cjs` to check duplication, dates and project management.
+Run `tests/browser-idml.cjs` with `unzip` and Poppler's `pdftotext` on your
+PATH to compare line amounts and totals in downloaded IDML, PDF and XML.
+Set `IDML_SAMPLE_DIR` to an existing directory to keep the test exports.
+For a native check, open `mixed-pages.idml` in InDesign. Confirm A4 and A5
+pages, edit the title and an Items cell, and check for overset text.
+On page two, the empty graphic frame should measure 38 × 38 mm at
+X 40 mm and Y 120 mm from the top left of the page.
 Run `tests/browser-viewport.cjs` for canvas scrolling, zoom and print layout.
 Run `tests/browser-dialogs.cjs` with the same setup to check dragging,
 collapsing and retaining drafts in nested dialogs.

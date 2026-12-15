@@ -2,6 +2,16 @@
 
 ## 2026-12-15
 
+- Adjusted multi-page IDML exports to prevent a blank page before the
+  first invoice page when opening the document in InDesign.
+- Fixed the IDML export naming conflict that caused InDesign to reject
+  `Spread_u1`. Re-export older files to get the corrected component names.
+- Hold **Shift** while dragging a frame to lock movement to its initial
+  horizontal or vertical direction. Release **Shift** to move freely.
+- Added **Export → InDesign IDML** with editable text, native tables and
+  resolved cell values. The export report flags empty Girocode frames
+  and explains font and signature handling. Clicking outside **Export**
+  now closes the menu.
 - **Projects** now lists creation and last modification dates. **Duplicate**
   opens an unsigned copy with the original layout, fonts, formulas and invoice
   data. The project name gains a “copy” suffix, which also appears in the

@@ -475,7 +475,7 @@ function drawCanvas(){
       if(f.style?.lineHeight)content.style.lineHeight=f.style.lineHeight;
       position(frame,f);frame.append(content);
       if(isSelected){
-        const move=btn(f.name,()=>{}, {class:'move',title:'Drag to move '+f.name});
+				const move = btn(f.name, () => {}, {class:'move', title:'Drag to move ' + f.name + '. Hold Shift to lock direction.'});
         const grip=btn('',()=>{}, {class:'grip','aria-label':'Resize '+f.name});
         frame.append(move,grip);
       }
@@ -1077,8 +1077,34 @@ function openMapping(draft=project.invoice){
   dialog.showModal();
 }
 
+async function exportIDML(){
+	const dialog = $('#export-dialog');
+	const box = $('#export-result');
+	$('h2', dialog).textContent = 'InDesign export';
+	try {
+		const {buildIDML} = await import('./idml.js');
+		if (project.signature) await checkSignature();
+		const {blob, omissions} = buildIDML(project, $('#artboards'));
+		const name = safeName(project.name, 160) + '.idml';
+		download(name, blob, blob.type);
+		status('InDesign document exported');
+		box.replaceChildren(
+			el('strong', {}, name),
+			el('p', {}, 'Text and table cells are editable. Formulas and shortcodes are exported as their displayed values.'),
+			el('p', {}, 'Fonts use Arial, Courier New or Times New Roman. Check line breaks, row spacing and overset text in InDesign. Editor guides are omitted.')
+		);
+		if (omissions.length) {
+			box.append(el('h3', {}, 'Review in InDesign'), el('ul', {}, ...omissions.map(note => el('li', {}, note))));
+		}
+	} catch (error) {
+		box.replaceChildren(el('p', {}, 'Could not export IDML. ' + error.message));
+	}
+	dialog.showModal();
+}
+
 async function exportXml(){
   const dialog=$('#export-dialog'),box=$('#export-result');
+	$('h2', dialog).textContent = 'XRechnung export';
   try{
     if(!xml)xml=await import('./xrechnung.js');
     const inv=serial();
@@ -1137,6 +1163,7 @@ $('#import-file').addEventListener('change',async e=>{
 });
 $('#export-json').addEventListener('click',()=>{download(safeName(project.name,160)+'.invoice.json',JSON.stringify(project,null,2),'application/json');status('Project JSON exported');});
 $('#mapping-open').addEventListener('click',()=>openMapping());
+$('#export-idml').addEventListener('click', exportIDML);
 $('#export-xml').addEventListener('click',exportXml);
 $('#keys-open').addEventListener('click',openKeys);
 $('#preview').addEventListener('click',()=>setPreview(!preview));
@@ -1158,6 +1185,10 @@ $('#print').addEventListener('click',async()=>{
 document.querySelectorAll('dialog').forEach(dialog=>setupDialog(dialog,$('#viewport')));
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));
 document.querySelectorAll('.menu button').forEach(x=>x.addEventListener('click',()=>x.closest('details').open=false));
+const exportMenu = $('details.menu');
+document.addEventListener('click', event => {
+	if (exportMenu.open && !exportMenu.contains(event.target)) exportMenu.open = false;
+}, true);
 document.addEventListener('keydown',e=>{
   if(preview||!selected||e.target.closest?.('input,textarea,select,button,dialog')||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
   e.preventDefault();const step=e.shiftKey?10:1;
