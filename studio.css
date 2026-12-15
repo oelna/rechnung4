@@ -71,10 +71,10 @@ h2{font-size:13px;margin:0;font-weight:650}
 .sheet-title{position:absolute;bottom:calc(100% + 3px);left:0;color:#ced3df;font:10px system-ui}
 .sheet{position:relative;overflow:hidden;transform-origin:top left;background:#fff;color:#252730;print-color-adjust:exact;-webkit-print-color-adjust:exact;font-family:Arial,sans-serif}
 .grid .sheet::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(to right,#a6bad62c 1px,transparent 1px),linear-gradient(to bottom,#a6bad62c 1px,transparent 1px);background-size:var(--grid-size) var(--grid-size)}
-.grid .sheet.has-margins::after{position:absolute;content:"";inset:var(--page-margins);border:1px solid;border-color:#ff00ff #9933ff;pointer-events:none}
-.frame{position:absolute;z-index:1;outline:1px solid #4d86c338;touch-action:none}
-.frame:hover{outline-color:#4683c9aa}
-.frame.selected{outline:1.5px solid #397fcd;z-index:1}
+.grid .sheet.has-margins::after{position:absolute;content:"";inset:var(--page-margins);border:1px solid;border-color:#FF38FF #A628FF;pointer-events:none}
+.frame{position:absolute;z-index:1;outline:1px solid #2B9BFF;touch-action:none}
+.frame:hover{outline-color:#2B9BFF}
+.frame.selected{outline:1.5px solid #2B9BFF;z-index:1}
 .frame-content{height:100%;width:100%;overflow:hidden}
 .frame-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.19}
 .move{position:absolute;top:-20px;left:-1px;height:20px;max-width:100%;font-size:10px;background:#316eb9;border:0;border-bottom-left-radius:0;color:white;cursor:move;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding:0 5px}
