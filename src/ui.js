@@ -1,5 +1,6 @@
 import {setupDialog} from './dialogs.js';
 import * as signing from './signing.js';
+import { defaultTemplate, resolvePayload, setTemplate, templateText } from './payload.js';
 import { compileMapping, mappingValues, itemFields, totalFields, vatFields } from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
 import {
@@ -13,7 +14,7 @@ import {
 	compileFormula, formatFormula, evaluateCell, evaluateFormula, cellReferences,
 	formulaReferences, invoiceField, referenceBounds, indexToAddress
 } from './formulas.js';
-import {invoiceFromProject,invoiceTotals,invoiceNumber,resolveItemGroup,checkTotals} from './invoice.js';
+import { invoiceFromProject, invoiceTotals, invoiceNumber, resolveItemGroup, checkTotals, mappedTotal } from './invoice.js';
 import {durationMinutes,formatDuration} from './duration.js';
 
 const $=(s,node=document)=>node.querySelector(s);
@@ -269,6 +270,13 @@ function displayFields(p = page) {
 	return {
 		...project.invoice,
 		...vatFields(project),
+		get total() {
+			try {
+				return mappedTotal(project);
+			} catch {
+				return '#VALUE!';
+			}
+		},
 		pages: { current: String(project.pages.indexOf(p) + 1), total: String(project.pages.length) },
 		signature: {
 			algo: record?.algorithm ?? '',
@@ -980,10 +988,6 @@ function openInvoice(){
     fieldset('Buyer',project.invoice.buyer,Object.fromEntries(buyerKeys.map(k=>[k,partyFields[k]])),'buyer.'));
   $('#invoice-dialog').showModal();
 }
-function signedInvoice(){
-  const inv=serial(),t=invoiceTotals(inv);
-  return {...inv,totals:{net:t.net,tax:t.vat,gross:t.total,due:t.total}};
-}
 const printableSignatures=new WeakMap();
 async function prepareProof(record){
   if(printableSignatures.has(record))return;
@@ -993,29 +997,35 @@ async function prepareProof(record){
 }
 const verifierLink=()=>el('a',{href:'verify.html',target:'_blank',rel:'noopener'},'offline verifier');
 let verificationRound=0;
-async function signCurrentInvoice(){
-  const target=project,pair=keys;
-  const record=await signing.signInvoice(signedInvoice(),pair);
-  await prepareProof(record);
-  if(project!==target||keys!==pair||record.payload!==signing.canonicalInvoicePayload(signedInvoice()))
-    throw Error('Invoice or key changed during signing. Sign again.');
-  verificationRound++;
-  project.signature=record;
-  signatureStatus='valid';
-  persist('Signed current invoice data');
-  draw();
+async function signCurrentInvoice() {
+	const target = project;
+	const pair = keys;
+	const record = await signing.signPayload(resolvePayload(project), pair);
+	await prepareProof(record);
+	if (project !== target || keys !== pair || record.payload !== resolvePayload(project)) {
+		throw Error('Invoice or key changed during signing. Sign again.');
+	}
+	verificationRound++;
+	// Freeze the default in the project so a future default cannot change its meaning.
+	if (!project.signingTemplate) setTemplate(project, templateText(project));
+	project.signature = record;
+	signatureStatus = 'valid';
+	persist('Signed the current payload');
+	draw();
 }
 async function checkSignature(){
   const n=++verificationRound,p=project,signature=p.signature;
   let result='';
   if(signature){
     try{
-      result=await signing.verifyInvoice(signedInvoice(),signature)?'valid':'invalid';
+			const matches = signature.payload === resolvePayload(p);
+			result = matches && await signing.verifySignatureRecord(signature) ? 'valid' : 'invalid';
       if(result==='valid')await prepareProof(signature);
     }catch{result='invalid';}
   }
   if(n!==verificationRound||p!==project)return;
   signatureStatus=result;drawCanvas();
+	$('#key-panel .invoice-signature')?.dispatchEvent(new Event('signaturechange'));
   if(selected?.type==='girocode')$('#properties').querySelectorAll('input[id^="qr-"]').forEach(field=>field.dispatchEvent(new Event('signaturechange')));
 }
 function openKeys(){
@@ -1201,9 +1211,100 @@ function renderKeyDialog(showSignature=false){
     return details;
   }
 
-  const signed=signatureStatus==='valid';
-  const signatureLabel=el('span',{},el('span',{},'Invoice signature'),
-    el('span',{class:'signature-state'},signed?'Verified':project.signature?'Needs verification':'Unsigned'));
+	const editor = el('textarea', {
+		id: 'payload-template',
+		rows: 5,
+		spellcheck: 'false',
+		value: templateText(project)
+	});
+	const previewText = el('textarea', {
+		id: 'payload-preview',
+		readonly: true,
+		rows: 5,
+		spellcheck: 'false'
+	});
+	const previewInfo = el('p', { class: 'payload-info', 'aria-live': 'polite' });
+
+	function updatePreview() {
+		try {
+			const payload = resolvePayload(project, { preview: true });
+			previewText.value = payload;
+			previewInfo.textContent = new TextEncoder().encode(payload).length + ' bytes of signed text';
+			previewInfo.classList.remove('error');
+		} catch (error) {
+			previewText.value = '';
+			previewInfo.textContent = error.message;
+			previewInfo.classList.add('error');
+		}
+	}
+
+	function saveTemplate() {
+		setTemplate(project, editor.value);
+		updatePreview();
+		persist('Payload template saved');
+		if (project.signature) {
+			signatureStatus = '';
+			updateSignature();
+			checkSignature();
+		}
+	}
+
+	editor.addEventListener('input', saveTemplate);
+	const reset = btn('Reset to default', () => {
+		editor.value = defaultTemplate;
+		saveTemplate();
+		editor.focus();
+	});
+	const template = section('Payload template', false,
+		el('p', {}, 'Only the text in the preview is signed. The compact default leaves out individual items and payment details.'),
+		el('div', { class: 'payload-columns' },
+			ctrl('Signing template', editor),
+			ctrl('Live preview', previewText)
+		),
+		el('div', { class: 'key-actions' }, previewInfo, reset),
+		el('p', {}, 'Use {{total}} for the mapped total including VAT. Insert a cell with {{=Rates!C1}} or put =Rates!C1 on its own line.'),
+		el('p', {}, 'Use {{invoicePayload}} for the detailed invoice with line items. Changes save with this project. Sign again when the preview changes.')
+	);
+	updatePreview();
+
+	const signatureState = el('span', { class: 'signature-state' });
+	const signatureLabel = el('span', {}, el('span', {}, 'Invoice signature'), signatureState);
+	const signature = section(signatureLabel, showSignature);
+	signature.classList.add('invoice-signature');
+
+	function updateSignature() {
+		const signed = signatureStatus === 'valid';
+		const proof = signed && printableSignatures.get(project.signature)?.proof;
+		signatureState.textContent = signed ? 'Verified' : project.signature ? 'Needs verification' : 'Unsigned';
+		const message = signed ? 'Verified against the current payload.'
+			: project.signature ? 'This signature needs verification or re-signing.' : 'This invoice is unsigned.';
+		const content = $('.key-content', signature);
+		content.replaceChildren(el('p', {}, message));
+		if (signed) {
+			content.append(
+				readout('Invoice public key', project.signature.publicKey),
+				readout('Signature value', project.signature.signature),
+				readout('Signed payload', project.signature.payload, true)
+			);
+			if (proof) {
+				content.append(
+					readout('Verification block', proof, true),
+					el('p', {}, proof.length + ' characters in the printable block.')
+				);
+			}
+		}
+		const names = ['algo', 'publicKey', 'value', 'payload', 'payloadCompressed', 'proof'];
+		content.append(
+			row(...names.map(name => el('code', { class: 'field-shortcode' }, '{{signature.' + name + '}}'))),
+			el('p', {}, 'Use {{signature.proof}} or a signature frame to print the complete verification block. Anyone can read the signed text.'),
+			el('p', {}, 'Open the ', verifierLink(), ' or ',
+				el('a', { href: 'verify.html', download: 'verify.html' }, 'download it for recipients'),
+				'. Share your public key separately.')
+		);
+	}
+	signature.addEventListener('signaturechange', updateSignature);
+	updateSignature();
+
   const actions=row(btn('Sign invoice',async()=>{
     try{await signCurrentInvoice();if(current())renderKeyDialog(true);}
     catch(error){report(error.message);}
@@ -1217,15 +1318,9 @@ function renderKeyDialog(showSignature=false){
     importOrGenerate(),
     ...(pair&&storageAvailable?[saveCurrentKey()]:[]),
     ...(pair?[exportCurrentKey()]:[]),
-    section(signatureLabel,showSignature,
-      el('p',{},signed?'Verified against the current invoice data.':project.signature?'This signature needs verification or re-signing.':'This invoice is unsigned.'),
-      signed?readout('Invoice public key',project.signature.publicKey):null,
-      signed?readout('Signature value',project.signature.signature):null,
-      signed?readout('Signed payload',project.signature.payload,true):null,
-      signed&&printableSignatures.has(project.signature)?readout('Verification block',printableSignatures.get(project.signature).proof,true):null,
-      row(...['algo','publicKey','value','payload','payloadCompressed','proof'].map(name=>el('code',{class:'field-shortcode'},'{{signature.'+name+'}}'))),
-      el('p',{},'Use {{signature.proof}} or a signature frame to print the complete verification block. It contains readable invoice data. Signing covers that data only.'),
-      el('p',{},'Open the ',verifierLink(),' or ',el('a',{href:'verify.html',download:'verify.html'},'download it for recipients'),'. Share the public key through a trusted channel.')));
+		template,
+		signature
+	);
 }
 function openMapping() {
   const tables=tableFrames(project),dialog=$('#mapping-dialog'),form=$('#mapping-form');
@@ -1282,12 +1377,20 @@ function openMapping() {
     });
     if(results.some(result=>!result))return;
     const combined=invoiceTotals({lines:results.flatMap(result=>result.lines)});
+		draft.total = combined.total.toFixed(2);
     let valid=true;
     for(const {source,amounts,show,errorBox,cells} of results){
       const expected=source.invoiceWide?combined:amounts;
       for(const key of Object.keys(totalFields))if(!cells[key])show(key,euro(expected[key==='subtotal'?'net':key]));
-      try{checkTotals(cells,expected,tables,draft);}
-      catch(error){errorBox.textContent=error.message;valid=false;}
+			try {
+				checkTotals(cells, expected, tables, draft);
+				// A mapped check cell can itself display {{total}}. Its value
+				// becomes available only after resolving all item groups.
+				if (cells.total) show('total', euro(expected.total));
+			} catch (error) {
+				errorBox.textContent = error.message;
+				valid = false;
+			}
     }
     if(valid)return results.map(result=>result.source);
   }

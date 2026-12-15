@@ -175,13 +175,19 @@ export async function unlockSigningKey(backup, passphrase) {
   } finally { bytes?.fill(0); }
 }
 
+export async function signPayload(payload, pair) {
+	if (typeof payload !== 'string' || !payload.trim()) throw Error('The signing payload is empty.');
+	const api = subtle();
+	const bytes = encoder.encode(payload);
+	const signature = await api.sign(algorithm, pair.privateKey, bytes);
+	if (!await api.verify(algorithm, pair.publicKey, signature, bytes)) {
+		throw new Error('Public and private signing keys do not match.');
+	}
+	return { version: 1, algorithm, payload, signature: encode(signature), publicKey: await publicSigningKey(pair) };
+}
+
 export async function signInvoice(invoice, pair) {
-  const payload = canonicalInvoicePayload(invoice);
-  const api = subtle();
-  const bytes = encoder.encode(payload);
-  const signature = await api.sign(algorithm, pair.privateKey, bytes);
-  if (!await api.verify(algorithm, pair.publicKey, signature, bytes)) throw new Error('Public and private signing keys do not match.');
-  return { version: 1, algorithm, payload, signature: encode(signature), publicKey: await publicSigningKey(pair) };
+	return signPayload(canonicalInvoicePayload(invoice), pair);
 }
 
 export async function verifyInvoice(invoice, record) {

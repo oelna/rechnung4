@@ -63,7 +63,8 @@ const { generateKeyPairSync, sign } = require('node:crypto');
     };
     await verify(extracted,'','Sender identity is unconfirmed');
     assert.equal(await page.textContent('pre'),payload);
-    assert.match(await page.textContent('dl'),/499.8 EUR/);
+		assert.equal(payload, 'INV-2026-001\n2026-12-06\nStudio Linden\nNordlicht Design\n499.80 EUR');
+		assert.equal(await page.isVisible('pre'), true);
     await verify(extracted,key,'matches your trusted key');
     await verify(extracted,'A'.repeat(43),'Key mismatch');
     await verify(proof.replace(signature,(signature[0]==='A'?'B':'A')+signature.slice(1)),key,'Invalid signature');
@@ -71,6 +72,18 @@ const { generateKeyPairSync, sign } = require('node:crypto');
     await verify(proof.slice(0,-1),key,'Copy one complete');
     await verify(proof+proof,key,'Copy one complete');
     await verify(proof.replace(compressed,gzipSync(payload+' ').toString('base64url')),key,'Invalid signature');
+
+		// Invoices issued with the previous detailed format still show their summary.
+		const { createProject } = await import('../src/model.js');
+		const { resolvePayload } = await import('../src/payload.js');
+		const { generateSigningKey, signPayload, printableSignature } = await import('../src/signing.js');
+		const legacy = createProject(true);
+		legacy.signingTemplate = { text: '{{invoicePayload}}' };
+		const record = await signPayload(resolvePayload(legacy), await generateSigningKey());
+		const detailed = await printableSignature(record);
+		await verify(detailed.proof, record.publicKey, 'matches your trusted key');
+		assert.match(await page.textContent('dl'), /499.8 EUR/);
+		assert.ok(proof.length < detailed.proof.length);
 
     // A different producer and an entirely unfamiliar signing template.
     const future = 'Köln · 新\n  42.00 EUR  \n';

@@ -73,17 +73,30 @@ export function checkTotals(cells,expected,tables,invoice) {
       throw Error('Check the '+key+'. The mapped cell contains '+(empty(value)?'no value':value)+' and the invoice lines give '+calculated.toFixed(2)+'.');
   }
 }
-export function invoiceFromProject(project) {
+export function resolveInvoice(project) {
 	const tables = tableFrames(project);
 	const fields = { ...project.invoice, ...vatFields(project) };
 	const groups = (project.exportSources ?? []).map(source => resolveItemGroup(source, tables, fields));
 	const lines = groups.flatMap(group => group.lines);
+	const invoice = { ...project.invoice, lines };
+	const totals = invoiceTotals(invoice);
+	// Total checks can reference the final amount once all line items are resolved.
+	fields.total = totals.total.toFixed(2);
 	for (const group of groups) {
-		const expected = invoiceTotals({ lines: group.invoiceWide ? lines : group.lines });
+		const expected = group.invoiceWide || groups.length === 1 ? totals : invoiceTotals(group);
 		checkTotals(group.cells, expected, tables, fields);
 	}
-	return { ...project.invoice, lines };
+	return { invoice, totals, fields };
 }
+
+export function invoiceFromProject(project) {
+	return resolveInvoice(project).invoice;
+}
+
+export function mappedTotal(project) {
+	return resolveInvoice(project).fields.total;
+}
+
 export function invoiceTotals(invoice){
   const {net,tax,gross}=calculateAmounts(invoice.lines);
   return {net:centsNumber(net),vat:centsNumber(tax),total:centsNumber(gross)};

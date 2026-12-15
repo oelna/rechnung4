@@ -2,6 +2,12 @@
 
 ## 2026-12-15
 
+- **Signing → Payload template** now saves an editable template with each
+  project. Preview the exact signed text or reset to the compact five-line
+  default. New signature frames are 8 mm high. Previously signed projects
+  keep their detailed payloads.
+- Use `{{total}}` for the VAT-inclusive amount due across all XRechnung
+  item groups in templates, text frames, cells and Girocode fields.
 - Open **XRechnung Settings** from the new **XRechnung** button between
   **Invoice Data** and **Signing**. **Export → Print** opens the browser
   print dialog directly. You can scroll the invoice behind the collapsed

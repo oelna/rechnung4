@@ -67,6 +67,36 @@ Replacing the active key requires confirmation
 when a key is already unlocked. Canceling or importing an invalid key
 leaves the existing pair in place.
 
+### Choosing the signed text
+
+Open **Signing → Payload template**. You can edit and preview the text
+before unlocking a key. Each edit saves to this project. **Reset to default**
+restores the compact template.
+
+```text
+{{number}}
+{{issueDate}}
+{{seller.name}}
+{{buyer.name}}
+{{total}} {{currency}}
+```
+
+`{{total}}` uses the same item groups, rounding, VAT and total checks as
+XRechnung. For example, the sample ends with `499.80 EUR`. A fixed cell
+address is unnecessary. To add other values, insert invoice shortcodes
+such as `{{seller.iban}}`, use `Rate {{=Rates!C1}}` in a line, or put a
+formula such as `=SUM(Items!C1:C6)` on its own line. References follow
+rows and table names. Unknown fields, broken references and empty payloads
+prevent signing. Signature output cannot be part of its own input.
+
+**Only the previewed text is signed.** With the compact default, changing
+line descriptions or the seller’s IBAN leaves the signature valid if the
+five lines stay the same. Add any details that recipients should verify.
+Use `{{invoicePayload}}` for the detailed JSON format with line items,
+tax rates, totals and payment data. Previously signed projects open with
+that template. Changing the resolved text requires a new signature.
+Previously printed verification blocks remain independently verifiable.
+
 ### Using the signature in a layout
 
 Choose **Sign invoice** in the dialog or in a signature frame. Text frames,
@@ -106,8 +136,8 @@ private key shortcode.
 Recipients paste one complete block into the verifier, enter the trusted
 public key and select **Verify signature**. Without the independently known
 key, a replacement key and signature could pass the mathematical check.
-Compare the signed values with the visible invoice and the payment details,
-especially the amount due and the IBAN. A valid block can be copied into
+Compare the signed values with the visible invoice. Verify omitted payment
+details separately, especially the IBAN. A valid block can be copied into
 another PDF. The verifier never checks the PDF file itself.
 
 Old PDFs containing only the key and signature still require the original
@@ -159,9 +189,14 @@ The original invoice editor signed a string with ECDSA/SHA-384 and stored the us
 - Serve the app from HTTPS or localhost in a modern browser with Web Crypto Ed25519 support.
 - Generate a key with `generateSigningKey()`, or import a compatible unencrypted Ed25519 PKCS#8 private PEM via `importSigningKey(pem)`. The old ECDSA key material is not compatible. Keep the unlocked CryptoKey pair in memory only; never put the PEM, live pair, or passphrase into the invoice model, console or project JSON.
 - `encryptSigningKey(pair, passphrase)` encrypts the PKCS#8 private key with AES-256-GCM and a fresh random IV, deriving the wrapping key from a strong passphrase with PBKDF2-SHA-256 (600,000 iterations) and a fresh random salt. The envelope includes the public key as authenticated metadata. Store the encrypted backup separate from invoice JSON, and unlock it using `unlockSigningKey(backup, passphrase)`. Losing the passphrase means losing access to the backup. Encryption at rest does not protect an unlocked key against compromised scripts on the same origin.
-- `signInvoice(invoice, pair)` creates a public versioned record. `verifyInvoice(invoice, record)` checks both the signature and the current invoice data. Re-sign if any signed input changes. The canonical payload is an ordered, versioned JSON array encoded in UTF-8; it binds invoice number, dates, currency, selected party/payment data, ordered item inputs, and any supplied line amounts and totals. It intentionally excludes layout and arbitrary cell content. For printed verification, preserve the signed payload with the record and display the full signature and public key without truncating them.
+- `resolvePayload(project)` expands the project template. `signPayload(text, pair)`
+  signs those UTF-8 bytes. The editor compares the current text with the stored
+  payload and verifies the record using `verifySignatureRecord(record)`.
+  The offline verifier checks the original bytes embedded in the PDF.
+- `signInvoice(invoice, pair)` and `verifyInvoice(invoice, record)` retain
+  the detailed, versioned JSON format used by `{{invoicePayload}}`.
 - Signature verification shows that the payload was signed by the key shown. The signed invoice does not independently establish who owns that key; a verifier needs a separately trusted public key.
-- Hourly invoices use canonical payload v2, which also signs each line's price
+- Detailed hourly invoices use canonical payload v2, which also signs each line's price
   base quantity (60 minutes per hourly price). Invoices without a price base
   retain the original v1 payload, so existing quantity-based signatures remain
   compatible. The signature record and encrypted-key formats are unchanged.

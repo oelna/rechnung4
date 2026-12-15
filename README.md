@@ -164,6 +164,11 @@ origin; use one consistent URL. This server is only for local use.
 - Open **Signing** and expand **Load a saved key** or **Import or generate a key**.
   The unlocked key stays in this tab until you lock it or reload. Projects
   exclude private keys.
+- **Signing → Payload template** shows the exact text to sign. Edits save
+  automatically with the project. The compact default includes the invoice
+  number, issue date, seller, buyer and `{{total}} {{currency}}`. The total
+  follows all mapped XRechnung items including VAT. Use `{{invoicePayload}}`
+  for the detailed format with line items and the seller’s IBAN.
 - To keep an unlocked key across visits, expand **Save current key in this browser**
   and enter a note and password. **Export current key** lets you download an
   encrypted file or reveal the private PEM. See [key storage and recovery](docs/payment-signing.md).
@@ -171,13 +176,13 @@ origin; use one consistent URL. This server is only for local use.
   `{{signature.proof}}` in a text frame to let recipients copy a complete
   verification block from the PDF into the [offline verifier](verify.html).
   New signature frames include the block by default. For older frames,
-  enable **Include signed data for verification** and resize to fit.
+  enable **Include signed data for verification**. Resize to fit long payloads.
   The block contains readable invoice data. Share your public key separately.
   You can also use
   `{{signature.algo}}`, `{{signature.publicKey}}` and `{{signature.value}}`
   in your own layout. They appear only for a verified signature and remain
-  available after locking the key. The signature covers selected invoice
-  data. It does not certify the PDF, XML, layout or signer’s identity.
+  available after locking the key. The signature covers only the previewed
+  text. It does not certify the PDF, XML, layout or signer’s identity.
   **This is not a certified TSE.**
   See [payment and signing](docs/payment-signing.md).
 
@@ -225,6 +230,8 @@ Run `tests/browser-editing.cjs` to check editor focus, undo, cell navigation
 and coordinate tooltips.
 Run `tests/browser-text-style.cjs` to check text colors, padding and empty
 color blocks across reload, preview and print.
+Run `tests/browser-payload.cjs` to check live previews, mapped totals,
+project persistence, reset and signing.
 Run `tests/browser-guides.cjs` to check grid, margin and frame alignment
 in screenshots at every zoom level.
 Run `tests/browser-projects.cjs` to check duplication, dates and project management.

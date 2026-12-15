@@ -34,8 +34,8 @@ export function makeTable(name='Table',x=20,y=80,w=170,h=50,labels=['Item','Valu
 }
 export function makeFrame(type,name){
   if(type==='signature'){
-    const frame=base(type,name,20,231,170,14);
-    Object.assign(frame.style,{size:6.5,lineHeight:1.1});
+		const frame = base(type, name, 20, 231, 170, 8);
+		Object.assign(frame.style, { size: 6, lineHeight: 1.15 });
     return {...frame,includeProof:true,bindings:{}};
   }
   return {...base(type,name,20,180,35,35),bindings:{}};
@@ -175,6 +175,9 @@ export function readProject(text){
     requireCondition(party&&Object.keys(partyFields).every(k=>typeof party[k]==='string'),'Invalid supplier or buyer data.');
   }
   if(p.exportSources!==undefined)requireCondition(Array.isArray(p.exportSources)&&p.exportSources.every(validSource),'Invalid export sources.');
+	if (p.signingTemplate !== undefined) {
+		requireCondition(typeof p.signingTemplate?.text === 'string', 'Invalid signing template.');
+	}
   migrateTables(p,id);
   return p;
 }

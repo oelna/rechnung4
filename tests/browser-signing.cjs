@@ -73,7 +73,7 @@ const {chromium} = require('playwright');
       assert.equal(await pasted.inputValue(),'');
     }
     await button('Sign invoice').click();
-    await panel.getByText('Verified against the current invoice data.').waitFor();
+		await panel.getByText('Verified against the current payload.').waitFor();
     const stamp=await rendered.textContent();
     assert.ok(stamp.startsWith('Stamp Ed25519|'+first+'|'));
     assert.match(stamp,/\|[a-zA-Z0-9_-]{86}\|$/);

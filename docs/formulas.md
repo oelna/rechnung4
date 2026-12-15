@@ -4,6 +4,15 @@ A formula starts with `=`. Function names are case-insensitive. Use a dot for
 decimals in formulas and commas between arguments. Referenced cells can also
 contain decimal commas, such as `8,50`.
 
+## Invoice total
+
+`{{total}}` returns the VAT-inclusive amount due across all mapped XRechnung
+item groups, with two decimals and no currency symbol. Use
+`{{total}} {{currency}}` in a label or `=ROUND({{total}} / 2, 2)` in a cell.
+The total follows the mapped items when rows move. It is available after
+the item amounts have been calculated, so keep it out of formulas that
+determine those amounts. Fix any mismatched totals in **XRechnung Settings**.
+
 ## Manual VAT rates
 
 Enter a rate under **XRechnung → VAT rate (%)**. The shortcode `{{vatRate}}`

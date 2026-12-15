@@ -1471,6 +1471,36 @@ dialog legend {
 	flex: none
 }
 
+#key-panel .payload-columns {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+	gap: 12px;
+}
+
+#key-panel .payload-columns textarea {
+	font: 12px/1.5 ui-monospace, monospace;
+	resize: vertical;
+}
+
+#payload-preview {
+	color: var(--accent);
+}
+
+#key-panel .payload-info {
+	margin: 0;
+	font-size: 12px;
+	color: var(--muted);
+	overflow-wrap: anywhere;
+}
+
+#key-panel .payload-info.error {
+	color: var(--pink);
+}
+
+#key-panel .payload-info + button {
+	flex: none;
+}
+
 #key-panel details {
 	border: 1px solid #373a42;
 	border-radius: 6px;
