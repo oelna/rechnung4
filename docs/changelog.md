@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-16
+
+- Press **W** outside a text field to enter or exit preview.
+- Drag the six dots beside a table row to reorder it. Formulas, formatting
+  and references follow the row. The editor cancels moves that would
+  split an XRechnung range.
+
 ## 2026-12-15
 
 - GitHub Pages now builds with Actions. The status bar beside Settings

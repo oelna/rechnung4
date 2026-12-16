@@ -43,6 +43,13 @@ for that deployment. Local copies show `local` and need no build step.
   copies formulas that use the selected row, adjusts those references, and
   expands ranges ending immediately above a subtotal. Check the formulas
   after changing the table structure.
+- Hover over or select a table to see the six-dot handles beside its rows.
+  Drag a handle to the blue insertion line, or focus it and press **Alt+↑**
+  or **Alt+↓**. Press **Esc** during a drag to cancel. Row styles and cell
+  references move with the row. If a move separates cells in a formula
+  range, the formula uses multiple ranges to keep the same inputs.
+  XRechnung fields require continuous ranges, so the editor cancels moves
+  that would split one.
 - Drag a dialog by its header. Click the chevron or double-click the title
   to collapse it to a small bar and inspect the invoice. Scroll the canvas
   with the mouse wheel, trackpad or arrow keys. Expand the dialog to resume
@@ -140,7 +147,8 @@ for that deployment. Local copies show `local` and need no build step.
 - Scroll past either side of the page or below the last page to position
   the document in the canvas. Select a page in **Pages** to center it
   horizontally. The extra space only appears on screen.
-- **Preview** in the top bar toggles a clean document view, hiding panels,
+- Press **W** outside a form field or click **Preview** in the top bar to
+  enter or exit the clean document view. Preview hides the panels,
   frame outlines, selection handles, grid and margin guides. The highlighted
   button exits preview and restores the editor with its previous selection
   and grid setting. The top bar stays available for printing.
@@ -239,6 +247,8 @@ for seller details, page fields and password-protected key storage and recovery.
 Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
 Run `tests/browser-editing.cjs` to check editor focus, undo, cell navigation
 and coordinate tooltips.
+Run `tests/browser-rows.cjs` to check the preview shortcut, row handles,
+dragging, keyboard moves and print visibility.
 Run `tests/browser-text-style.cjs` to check text colors, padding and empty
 color blocks across reload, preview and print.
 Run `tests/browser-payload.cjs` to check live previews, mapped totals,

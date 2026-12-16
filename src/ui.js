@@ -3,6 +3,8 @@ import * as signing from './signing.js';
 import { defaultTemplate, resolvePayload, setTemplate, templateText } from './payload.js';
 import { compileMapping, mappingValues, itemFields, totalFields, vatFields } from './mapping.js';
 import {defaultAmount, bindText, editableText, expressionPattern, insertRow} from './spreadsheet.js';
+import { moveRow } from './rows.js';
+import { addRowHandles, clearRowHandles } from './row-handles.js';
 import {
 	id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame,
 	createProject, duplicateProject, tableFrames, uniqueTableName, defaultFontFamily,
@@ -119,12 +121,12 @@ let page=project.pages[0], selected=null, cellSelection=null, zoom=.7, signature
 let preview=false;
 let settings=loadSettings();
 const snapStep=()=>$('#snap').checked?settings.snapSize:0.1;
-function setPreview(enabled){
-  preview=enabled;
-  document.body.classList.toggle('preview',preview);
-  $('#preview').setAttribute('aria-pressed',String(preview));
-  $('#preview').title=preview?'Exit PDF preview':'Preview PDF';
-  document.querySelectorAll('.sheet').forEach(sheet=>sheet.inert=preview);
+function setPreview(enabled) {
+	preview = enabled;
+	document.body.classList.toggle('preview', preview);
+	$('#preview').setAttribute('aria-pressed', String(preview));
+	$('#preview').title = preview ? 'Exit PDF preview (W)' : 'Preview PDF (W)';
+	document.querySelectorAll('.sheet').forEach(sheet => sheet.inert = preview);
 }
 const zoomStorageKey='invoice-studio:zoom';
 try{
@@ -382,6 +384,28 @@ function editCell(p, frame, row, col) {
 	editor.select();
 }
 
+function reorderRow(p, frame, from, to, keyboard) {
+	// Commit an in-progress cell edit before saving the new order.
+	const editor = $('#cell-entry');
+	editor?.blur();
+	if (editor?.hasAttribute('aria-invalid')) {
+		editor.focus();
+		return;
+	}
+	try {
+		moveRow(project, frame, from, to);
+	} catch (error) {
+		status(error.message, true);
+		return;
+	}
+	const col = selected === frame ? cellSelection?.col : null;
+	page = p;
+	selected = frame;
+	cellSelection = { row: frame.rows[to].id, col: col ?? frame.columns[0].id };
+	change('Moved row ' + (from + 1) + ' to ' + (to + 1));
+	if (keyboard) $('.frame.selected .row-handles').children[to].focus();
+}
+
 function renderTable(frame, p, tables) {
 	const body = el('tbody');
 	frame.rows.forEach((r, rowIndex) => {
@@ -578,6 +602,7 @@ function drawCanvas() {
 	}
 
 	boards.style.setProperty('--page-span', width + 'mm');
+	clearRowHandles();
 	boards.replaceChildren(...project.pages.map((p, i) => {
 		const slot = el('div', {class: 'slot', id: 'slot-' + p.id});
 		slot.style.setProperty('--sheet-w', p.width + 'mm');
@@ -600,7 +625,7 @@ function drawCanvas() {
 				'data-frame': f.id,
 				onclick: event => {
 					event.stopPropagation();
-					if (event.target.closest('.move, .grip')) return;
+					if (event.target.closest('.move, .grip, .row-handles')) return;
 					if (!isSelected) select(p, f, null, true);
 					if (f.type === 'text') $('#frame-text-entry')?.focus();
 				}
@@ -610,6 +635,9 @@ function drawCanvas() {
 			if (f.style?.size) content.style.fontSize = f.style.size + 'pt';
 			if (f.style?.lineHeight) content.style.lineHeight = f.style.lineHeight;
 			frame.append(content);
+			if (f.type === 'table') {
+				addRowHandles(frame, f, (from, to, keyboard) => reorderRow(p, f, from, to, keyboard));
+			}
 
 			if (isSelected) {
 				const move = btn(f.name, () => {}, {
@@ -1592,9 +1620,15 @@ document.addEventListener('click', event => {
 	if (exportMenu.open && !exportMenu.contains(event.target)) exportMenu.open = false;
 }, true);
 document.addEventListener('keydown', (event) => {
-	if (preview || event.defaultPrevented || event.isComposing || $('dialog[open]')) return;
+	if (event.defaultPrevented || event.isComposing || $('dialog[open]')) return;
 	const { target, key } = event;
 	const editing = target.closest('input, textarea, select, [contenteditable]');
+	if (!editing && !event.metaKey && !event.ctrlKey && !event.altKey && key.toLowerCase() === 'w') {
+		event.preventDefault();
+		if (!event.repeat) setPreview(!preview);
+		return;
+	}
+	if (preview) return;
 	if (key === 'Escape' && target.matches('#frame-text-entry, #cell-entry')) {
 		target.blur();
 		return;
