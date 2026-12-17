@@ -106,6 +106,30 @@ function guideEdges(left, top, right, bottom) {
 	};
 }
 
+export function columnWidth(width, { marginLeft, marginRight, columnCount, columnGap }) {
+	const inside = width - marginLeft - marginRight;
+	return (inside - (columnCount - 1) * columnGap) / columnCount;
+}
+
+function columnGuides(width, bottom, settings) {
+	const { marginLeft, marginRight, marginTop, columnCount, columnGap } = settings;
+	const right = width - marginRight;
+	const size = columnWidth(width, settings);
+	// A global gap may fit a wide page but leave no column space on a narrow one.
+	if (columnCount === 1 || size <= 0) return guideEdges(marginLeft, marginTop, right, bottom);
+
+	const horizontal = [];
+	const vertical = [];
+	for (let i = 0; i < columnCount; i++) {
+		const left = marginLeft + i * (size + columnGap);
+		const end = i === columnCount - 1 ? right : left + size;
+		const edges = guideEdges(left, marginTop, end, bottom);
+		horizontal.push(edges.horizontal);
+		vertical.push(edges.vertical);
+	}
+	return { horizontal: horizontal.join(' '), vertical: vertical.join(' ') };
+}
+
 // All guide strokes share one coordinate system, with one SVG unit per mm.
 // Measure every grid line from the page origin so pixel rounding never accumulates.
 export function pageGuides({ width, height }, settings, showGrid) {
@@ -130,7 +154,7 @@ export function pageGuides({ width, height }, settings, showGrid) {
 	const right = width - marginRight;
 	const bottom = height - marginBottom;
 	if (marginLeft < right && marginTop < bottom) {
-		const edges = guideEdges(marginLeft, marginTop, right, bottom);
+		const edges = columnGuides(width, bottom, settings);
 		guides.append(
 			svg('path', { class: 'page-margin horizontal', d: edges.horizontal }),
 			svg('path', { class: 'page-margin vertical', d: edges.vertical })

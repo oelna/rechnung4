@@ -1,20 +1,37 @@
 import {readProject,id} from './model.js';
 const KEY='invoice-studio:projects:v1';
 const SETTINGS_KEY='invoice-studio:settings:v1';
-export const defaultSettings={gridSize:5,snapSize:1,marginTop:45,marginBottom:25,marginLeft:20,marginRight:20};
-export const spacingLimits=name=>({min:name.startsWith('margin')?0:0.1,max:1000});
+export const defaultSettings = {
+	gridSize: 5,
+	snapSize: 1,
+	marginTop: 45,
+	marginBottom: 25,
+	marginLeft: 20,
+	marginRight: 20,
+	columnCount: 1,
+	columnGap: 5
+};
 
-export function loadSettings(){
-  const settings={...defaultSettings};
-  try{
-    const saved=JSON.parse(localStorage.getItem(SETTINGS_KEY));
-    for(const key of Object.keys(defaultSettings)){
-      const value=saved?.[key];
-      const {min,max}=spacingLimits(key);
-      if(Number.isFinite(value)&&value>=min&&value<=max)settings[key]=value;
-    }
-  }catch{ /* Unavailable storage or invalid JSON leaves the defaults in effect. */ }
-  return settings;
+export function spacingLimits(name) {
+	if (name === 'columnCount') return { min: 1, max: 1000, step: 1 };
+	const allowZero = name.startsWith('margin') || name === 'columnGap';
+	return { min: allowZero ? 0 : 0.1, max: 1000 };
+}
+
+export function loadSettings() {
+	const settings = { ...defaultSettings };
+	try {
+		const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY));
+		for (const key of Object.keys(defaultSettings)) {
+			const value = saved?.[key];
+			const { min, max, step } = spacingLimits(key);
+			if (step === 1 && !Number.isInteger(value)) continue;
+			if (Number.isFinite(value) && value >= min && value <= max) settings[key] = value;
+		}
+	} catch {
+		// Keep defaults when storage is unavailable or invalid.
+	}
+	return settings;
 }
 export function saveSettings(settings){localStorage.setItem(SETTINGS_KEY,JSON.stringify(settings));}
 export function loadProjects(){

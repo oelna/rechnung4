@@ -174,6 +174,12 @@ for that deployment. Local copies show `local` and need no build step.
   bottom. Purple guides default to 20 mm from each side. **Grid** toggles
   the guides. They leave frame positions unchanged and appear only when
   the margins fit on the page.
+- In **Settings → Columns**, set the number of equal-width columns and
+  the gap between them in millimeters. The default is one column with
+  a 5 mm gap for additional columns. Use zero for adjoining columns.
+  Settings shows the calculated width on the current page. Each page
+  uses its own width inside the margins. If the gaps take up all that
+  space, only the outer margins appear. **Grid** toggles the guides.
 - Scroll past either side of the page or below the last page to position
   the document in the canvas. Select a page in **Pages** to center it
   horizontally. The extra space only appears on screen.

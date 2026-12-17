@@ -2,6 +2,9 @@
 
 ## 2026-12-17
 
+- **Settings → Columns** divides the area inside the margins into equal
+  columns with an adjustable gap in millimeters. The magenta and purple
+  guides follow each page’s size and stay out of preview and print.
 - Drag numbered icons in Pages to reorder pages. Page numbers update
   automatically, and Undo restores the previous order.
 - Layers is now called Page Items. Click a panel or Properties section

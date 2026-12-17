@@ -1145,6 +1145,10 @@ dialog a {
 	column-gap: 16px
 }
 
+#column-width {
+	min-height: 1lh;
+}
+
 .statusbar #status {
 	flex: 1;
 	overflow: hidden;

@@ -12,7 +12,7 @@ import {
 } from './model.js';
 import {loadProjects,saveProjects,importProject,download,loadSettings,saveSettings,defaultSettings,spacingLimits} from './storage.js';
 import {
-	bindFrame, pageGuides, constrain, setupPrint, clamp,
+	bindFrame, pageGuides, columnWidth, constrain, setupPrint, clamp,
 	geometrySnapshot, moveFrames, arrangeFrames, transferFrames
 } from './layout.js';
 import {
@@ -112,7 +112,11 @@ const input=(label,value,update,opts={})=>{
 	});
   let committing=false;
   const commit=value=>{
-    if(!update){field.value=value;return;}
+		if (!update) {
+			field.value = value;
+			field.dispatchEvent(new Event('input', { bubbles: true }));
+			return;
+		}
     if(committing)return;
     committing=true;
     try{field.value=value;update(value);document.getElementById(fieldId)?.focus({preventScroll:true});}
@@ -1902,14 +1906,56 @@ $('#zoom').addEventListener('change',e=>{
   drawCanvas();
 });
 $('#grid').addEventListener('change',()=>drawCanvas());
-function fillSettings(values){
-  const spacing=(label,name)=>input(label+' · mm',values[name],null,{type:'number',name,required:true,...spacingLimits(name)});
-  $('#canvas-settings').replaceChildren(spacing('Grid size','gridSize'),spacing('Snap size','snapSize'));
-  $('#margin-settings').replaceChildren(
-    spacing('Top','marginTop'),spacing('Bottom','marginBottom'),
-    spacing('Left','marginLeft'),spacing('Right','marginRight')
-  );
+function settingsValues() {
+	const fields = $('#settings-form').elements;
+	const values = {};
+	for (const name of Object.keys(defaultSettings)) values[name] = fields[name].valueAsNumber;
+	return values;
 }
+
+function showColumnWidth() {
+	const hint = $('#column-width');
+	const values = settingsValues();
+	const { marginTop, marginBottom } = values;
+	const width = columnWidth(page.width, values);
+	const number = project.pages.indexOf(page) + 1;
+	if ($('#settings-form input:invalid')) {
+		hint.textContent = '';
+	} else if (page.height <= marginTop + marginBottom || page.width <= values.marginLeft + values.marginRight) {
+		hint.textContent = 'The margins leave no room for guides on page ' + number + '.';
+	} else if (width <= 0) {
+		hint.textContent = 'Only margins fit on page ' + number + '. Reduce the gap or column count.';
+	} else {
+		const mm = width < 0.01 ? 'less than 0.01' : Number(width.toFixed(2));
+		hint.textContent = 'Column width on page ' + number + ' is ' + mm + ' mm.';
+	}
+}
+
+function fillSettings(values) {
+	const spacing = (label, name) => input(label + ' · mm', values[name], null, {
+		type: 'number',
+		name,
+		required: true,
+		...spacingLimits(name)
+	});
+	$('#canvas-settings').replaceChildren(spacing('Grid size', 'gridSize'), spacing('Snap size', 'snapSize'));
+	$('#margin-settings').replaceChildren(
+		spacing('Top', 'marginTop'), spacing('Bottom', 'marginBottom'),
+		spacing('Left', 'marginLeft'), spacing('Right', 'marginRight')
+	);
+	$('#column-settings').replaceChildren(
+		ctrl('Number of columns', el('input', {
+			type: 'number',
+			name: 'columnCount',
+			value: values.columnCount,
+			required: true,
+			...spacingLimits('columnCount')
+		})),
+		spacing('Gap', 'columnGap')
+	);
+	showColumnWidth();
+}
+$('#settings-form').addEventListener('input', showColumnWidth);
 $('#settings-open').addEventListener('click',()=>{
   fillSettings(settings);
   $('#settings-dialog').showModal();
@@ -1917,7 +1963,7 @@ $('#settings-open').addEventListener('click',()=>{
 $('#settings-reset').addEventListener('click',()=>fillSettings(defaultSettings));
 $('#settings-form').addEventListener('submit',event=>{
   event.preventDefault();
-  for(const name of Object.keys(defaultSettings))settings[name]=event.currentTarget.elements[name].valueAsNumber;
+	settings = settingsValues();
   $('#settings-dialog').close();
   drawProperties();
   drawCanvas();

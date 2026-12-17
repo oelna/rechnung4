@@ -21,6 +21,9 @@ const { chromium } = require('playwright');
 		const panel = page.locator('#settings-dialog');
 		const grid = panel.getByLabel('Grid size · mm', { exact: true });
 		const snap = panel.getByLabel('Snap size · mm', { exact: true });
+		const count = panel.getByLabel('Number of columns', { exact: true });
+		const gap = panel.getByLabel('Gap · mm', { exact: true });
+		const hint = panel.locator('#column-width');
 		const margins = ['Top', 'Bottom', 'Left', 'Right'].map((side) =>
 			panel.getByLabel(side + ' · mm', { exact: true })
 		);
@@ -66,8 +69,36 @@ const { chromium } = require('playwright');
 		await gear.click();
 		assert.equal(await grid.inputValue(), '5');
 		assert.equal(await snap.inputValue(), '1');
+		assert.equal(await count.inputValue(), '1');
+		assert.equal(await gap.inputValue(), '5');
+		assert.match(await hint.innerText(), /170 mm/);
 		await checkFields(defaults);
 		if (process.env.UI_PREVIEW) await page.screenshot({ path: process.env.UI_PREVIEW + '-settings.png' });
+		for (const invalid of ['0', '2.5']) {
+			await count.fill(invalid);
+			await save();
+			assert.ok(await panel.isVisible());
+		}
+		await count.fill('3');
+		await gap.fill('-1');
+		await save();
+		assert.ok(await panel.isVisible());
+		await gap.fill('85');
+		assert.match(await hint.innerText(), /Only margins fit/);
+		await gap.fill('1.5');
+		await gap.press('ArrowUp');
+		assert.equal(await gap.inputValue(), '2.5');
+		assert.match(await hint.innerText(), /55 mm/);
+		await save();
+		const paths = page.locator('.page-margin.vertical');
+		const edges = () => paths.evaluateAll(nodes => nodes.map(node =>
+			[...node.getAttribute('d').matchAll(/M ([\d.]+)/g)].map(match => Number(match[1]))
+		));
+		assert.deepEqual(await edges(), [[20, 75, 77.5, 132.5, 135, 190]]);
+		assert.equal(await page.locator('.page-margin.horizontal').getAttribute('d'),
+			'M 20 45 H 75 M 20 272 H 75 M 77.5 45 H 132.5 M 77.5 272 H 132.5 M 135 45 H 190 M 135 272 H 190');
+		if (process.env.UI_PREVIEW) await page.screenshot({ path: process.env.UI_PREVIEW + '-columns.png' });
+		await gear.click();
 		await grid.press('Shift+ArrowUp');
 		assert.equal(await grid.inputValue(), '15');
 		await grid.fill('7.5');
@@ -92,6 +123,7 @@ const { chromium } = require('playwright');
 		await page.click('#library-open');
 		await page.click('#project-new');
 		await checkGuides(custom);
+		assert.equal((await edges())[0].length, 6);
 		await page.uncheck('#grid');
 		await checkGuides(null);
 		await page.check('#grid');
@@ -105,9 +137,13 @@ const { chromium } = require('playwright');
 		assert.equal(await gridSize(), 7.5);
 		await gear.click();
 		assert.equal(await snap.inputValue(), '2.5');
+		assert.equal(await count.inputValue(), '3');
+		assert.equal(await gap.inputValue(), '2.5');
 		await checkFields(custom);
 		await page.click('#settings-reset');
 		await checkFields(defaults);
+		assert.equal(await count.inputValue(), '1');
+		assert.equal(await gap.inputValue(), '5');
 		assert.equal(await snap.inputValue(), '1');
 		await panel.locator('[data-close]').click();
 		await checkGuides(custom);
@@ -184,9 +220,22 @@ const { chromium } = require('playwright');
 		await page.reload();
 		await checkGuides(defaults);
 		assert.equal(await gridSize(), 5);
+		assert.deepEqual(await edges(), [[20, 190]]);
+		await page.click('#add-page');
+		await page.getByLabel('Preset', { exact: true }).selectOption('A5');
+		await gear.click();
+		await count.fill('2');
+		await gap.fill('120');
+		assert.match(await hint.innerText(), /Only margins fit on page 2/);
+		await save();
+		assert.deepEqual(await edges(), [[20, 45, 165, 190], [20, 128]]);
+		await gear.click();
+		await gap.fill('0');
+		await save();
+		assert.deepEqual((await edges()).map(row => [...new Set(row)]), [[20, 105, 190], [20, 74, 128]]);
 		assert.deepEqual(errors, []);
 		console.log(
-			'Settings defaults, validation, cancellation, persistence, grid, margin guides, frame snapping and Shift-drag passed.'
+			'Settings, grid, margins, column guides on mixed page sizes, snapping and Shift-drag passed.'
 		);
 	} finally {
 		await browser.close();
