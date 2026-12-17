@@ -49,8 +49,11 @@ async function appearance(frame) {
 		await padding.fill('2.5');
 		await padding.blur();
 		await padding.press('ArrowUp');
-		assert.equal(await padding.inputValue(), '3.5');
+		assert.equal(await padding.inputValue(), '3');
 		await padding.press('ArrowDown');
+		assert.equal(await padding.inputValue(), '2');
+		await padding.fill('2.5');
+		await padding.blur();
 		const styled = await appearance(text);
 		assert.equal(styled.width, original.width);
 		assert.equal(styled.height, original.height);

@@ -99,36 +99,81 @@ function focusableControls(container = document) {
 	);
 }
 
-const input=(label,value,update,opts={})=>{
-  if(opts.type!=='number'||!label.endsWith('· mm'))return ctrl(label,el('input',{...opts,value,onchange:e=>update(e.target.value)}));
-  const fieldId='mm-'+label.toLowerCase().replace(/[^a-z]+/g,'-');
-  // Dialog fields use normal form submission. Only live inspector edits redraw on change.
+function input(label, value, update, options = {}) {
+	return ctrl(label, el('input', {
+		...options,
+		value,
+		onchange: event => update(event.target.value)
+	}));
+}
+
+function nextStep(value, increment, direction) {
+	// All increments are whole hundredths. Compare in the original units so
+	// typed fractions stay precise and an aligned value always advances.
+	const ticks = Math.round(increment * 100);
+	const nearest = Math.round(value * 100 / ticks);
+	const aligned = nearest * ticks / 100;
+	if (direction > 0 ? aligned > value : aligned < value) return aligned;
+	return (nearest + direction) * ticks / 100;
+}
+
+function numberInput(label, value, update, { unit = '', increment = 1, ...options } = {}) {
+	const name = unit ? label + ' · ' + unit : label;
+	const fieldId = 'number-' + (options.name || label.toLowerCase().replace(/[^a-z]+/g, '-'));
 	const field = el('input', {
-		...opts,
+		type: 'number',
+		step: 'any',
+		...options,
 		id: fieldId,
-		class: 'mm-input',
-		step: update && opts.step !== 'any' ? 1 : 'any',
+		'aria-label': name,
 		value
 	});
-  let committing=false;
-  const commit=value=>{
-		if (!update) {
+
+	const focusField = () => document.getElementById(fieldId)?.focus({ preventScroll: true });
+
+	function prepareFocus(event) {
+		if (!update || event.defaultPrevented || event.button !== 0 || document.activeElement === field) return;
+		if (!$('#properties :focus')) return;
+		// A pending edit can replace the clicked input before the browser focuses it.
+		if (!finishPropertyEdit()) {
+			event.preventDefault();
+		} else if (!field.isConnected) {
+			event.preventDefault();
+			focusField();
+		}
+	}
+
+	// Settings are submitted together. Properties redraw as each edit is saved.
+	let committing = false;
+	function commit() {
+		if (committing) return;
+		if (!Number.isFinite(field.valueAsNumber)) {
 			field.value = value;
-			field.dispatchEvent(new Event('input', { bubbles: true }));
 			return;
 		}
-    if(committing)return;
-    committing=true;
-    try{field.value=value;update(value);document.getElementById(fieldId)?.focus({preventScroll:true});}
-    finally{committing=false;}
-  };
-  if(update)field.onchange=e=>commit(e.target.value);
-  const step=(direction,shift)=>{
-    const current=Number(field.value);
-    if(!Number.isFinite(current))return;
-    const next=clamp(Number((current+direction*(shift?10:1)).toFixed(6)),opts.min??-Infinity,opts.max??Infinity);
-    commit(String(next));
-  };
+		// Redrawing can blur a typed field and fire a second change event.
+		const focused = document.activeElement === field;
+		committing = true;
+		try {
+			update(field.valueAsNumber);
+			if (focused) focusField();
+		} finally {
+			committing = false;
+		}
+	}
+	if (update) field.addEventListener('change', commit);
+
+	function step(direction, shift) {
+		// Finishing a different field may have rebuilt this control.
+		if (update && document.activeElement !== field && !finishPropertyEdit()) return;
+		const target = document.getElementById(fieldId);
+		if (!target) return;
+		const next = nextStep(Number(target.value), shift ? increment * 10 : increment, direction);
+		target.value = clamp(next, options.min ?? -Infinity, options.max ?? Infinity);
+		target.dispatchEvent(new Event(update ? 'change' : 'input', { bubbles: true }));
+		focusField();
+	}
+
 	field.addEventListener('keydown', (event) => {
 		if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
 			event.preventDefault();
@@ -142,16 +187,33 @@ const input=(label,value,update,opts={})=>{
 		if (!nodes[next]) return;
 		const targetId = nodes[next].id;
 		event.preventDefault();
-		commit(field.value);
+		commit();
 		queueMicrotask(() => {
 			const target = targetId ? document.getElementById(targetId) : focusableControls()[next];
 			target?.focus();
 		});
 	});
-  return el('div',{class:'field'},el('label',{for:fieldId},label),el('div',{class:'mm-control'},field,
-    btn('▴',e=>step(1,e.shiftKey),{tabindex:-1,onpointerdown:e=>e.preventDefault(),'aria-label':'Increase '+label,title:'Increase by 1 mm; hold Shift for 10 mm'}),
-    btn('▾',e=>step(-1,e.shiftKey),{tabindex:-1,onpointerdown:e=>e.preventDefault(),'aria-label':'Decrease '+label,title:'Decrease by 1 mm; hold Shift for 10 mm'})));
-};
+
+	function stepButton(direction) {
+		const action = direction > 0 ? 'Increase' : 'Decrease';
+		const suffix = unit ? ' ' + unit : '';
+		return btn(icon('step'), event => step(direction, event.shiftKey), {
+			tabindex: -1,
+			onpointerdown: event => event.preventDefault(),
+			'aria-label': action + ' ' + name,
+			title: action + ' by ' + increment + suffix + ' (Shift ' + increment * 10 + suffix + ')'
+		});
+	}
+
+	return el('div', { class: 'field number-field', onpointerdown: prepareFocus },
+		el('label', { for: fieldId, 'data-unit': unit }, label),
+		el('div', { class: 'number-control' },
+			stepButton(1),
+			stepButton(-1),
+			el('label', { class: 'number-value' }, field, unit ? el('span', {}, unit) : null)
+		)
+	);
+}
 const dropdown=(label,choices,value,update)=>{
   const select=el('select',{'aria-label':label,onchange:e=>update(e.target.value)},...choices.map(([v,t])=>el('option',{value:v},t)));select.value=value;return ctrl(label,select);
 };
@@ -201,11 +263,28 @@ const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumF
 const serial=()=>invoiceFromProject(project);
 const safeName=(name,limit=100)=> (name||'invoice').replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,limit);
 const pdfName=()=>[project.invoice.number.trim()||project.name.trim()||'invoice',project.invoice.buyer.name.trim()].filter(Boolean).join(' - ').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/g,'').slice(0,180)||'invoice';
-let titleBeforePrint=null;
-function preparePrintTitle(){if(titleBeforePrint===null)titleBeforePrint=document.title;document.title=pdfName();}
-function restorePrintTitle(){if(titleBeforePrint!==null){document.title=titleBeforePrint;titleBeforePrint=null;}}
-window.addEventListener('beforeprint',preparePrintTitle);
-window.addEventListener('afterprint',restorePrintTitle);
+let printState = null;
+
+function preparePrint() {
+	// Print / PDF sets the filename before window.print() triggers beforeprint.
+	if (printState) return;
+	const { scrollLeft, scrollTop } = $('#viewport');
+	printState = { title: document.title, scrollLeft, scrollTop };
+	document.title = pdfName();
+}
+
+function restoreAfterPrint() {
+	if (!printState) return;
+	const { title, scrollLeft, scrollTop } = printState;
+	printState = null;
+	document.title = title;
+	// WebKit drops both offsets when print styles remove the scroll container.
+	$('#viewport').scrollTo(scrollLeft, scrollTop);
+}
+
+window.addEventListener('beforeprint', preparePrint);
+window.addEventListener('afterprint', restoreAfterPrint);
+
 function saveLibrary(msg){
   try {
     if(storageError){status('Existing browser storage could not be read. Export this project to save changes.',true);return;}
@@ -952,21 +1031,41 @@ function setCell(frame, row, column, editor) {
 	}
 	change('Cell saved');
 }
-function fontControls(frame){
-  const family=frame.style?.fontFamily||defaultFontFamily(frame.type);
-  const update=value=>{
-    const clean=value.trim()||defaultFontFamily(frame.type);
-    if(!CSS.supports('font-family',clean))return status('Enter a valid font family, for example "Avenir Next", sans-serif.',true);
-    frame.style={...frame.style,fontFamily:clean};change('Frame font saved');
-  };
-  return group('Font',
-    dropdown('Font preset',[...fontFamilies,['','Custom font family']],fontFamilies.some(([value])=>value===family)?family:'',value=>{
-      if(value)update(value);else{$('#font-family')?.focus();$('#font-family')?.select();}
-    }),
-    input('Font family',family,update,{id:'font-family',maxlength:500,placeholder:'"Avenir Next", sans-serif',spellcheck:'false'}),
-    input('Size · pt',frame.style?.size??(frame.type==='table'?9.5:frame.type==='signature'?9:11),value=>{frame.style={...frame.style,size:clamp(Number(value)||11,6,96)};change();},{type:'number',min:6,max:96,step:.5}),
-    input('Line height',frame.style?.lineHeight??(frame.type==='text'?1.19:frame.type==='table'?1.25:1.3),value=>{if(value!==''&&Number.isFinite(Number(value))){frame.style={...frame.style,lineHeight:clamp(Number(value),.5,5)};change();}},{type:'number',min:.5,max:5,step:'any'}),
-    el('p',{},'Enter an installed font name or a comma-separated fallback list. Unavailable fonts use a fallback.'));
+function fontControls(frame) {
+	const family = frame.style?.fontFamily || defaultFontFamily(frame.type);
+	const size = frame.style?.size ?? (frame.type === 'table' ? 9.5 : frame.type === 'signature' ? 9 : 11);
+	const lineHeight = frame.style?.lineHeight ?? (frame.type === 'text' ? 1.19 : frame.type === 'table' ? 1.25 : 1.3);
+	const update = value => {
+		const clean = value.trim() || defaultFontFamily(frame.type);
+		if (!CSS.supports('font-family', clean)) {
+			return status('Enter a valid font family, for example "Avenir Next", sans-serif.', true);
+		}
+		frame.style = { ...frame.style, fontFamily: clean };
+		change('Frame font saved');
+	};
+	const preset = fontFamilies.some(([value]) => value === family) ? family : '';
+	return group('Font',
+		dropdown('Font preset', [...fontFamilies, ['', 'Custom font family']], preset, value => {
+			if (value) return update(value);
+			$('#font-family')?.focus();
+			$('#font-family')?.select();
+		}),
+		input('Font family', family, update, {
+			id: 'font-family',
+			maxlength: 500,
+			placeholder: '"Avenir Next", sans-serif',
+			spellcheck: 'false'
+		}),
+		numberInput('Size', size, value => {
+			frame.style = { ...frame.style, size: clamp(value, 6, 96) };
+			change();
+		}, { unit: 'pt', min: 6, max: 96, increment: 0.5 }),
+		numberInput('Line height', lineHeight, value => {
+			frame.style = { ...frame.style, lineHeight: clamp(value, 0.5, 5) };
+			change();
+		}, { min: 0.5, max: 5, increment: 0.01 }),
+		el('p', {}, 'Enter an installed font name or a comma-separated fallback list. Unavailable fonts use a fallback.')
+	);
 }
 function textAppearance(frame) {
 	const {style} = frame;
@@ -1029,10 +1128,10 @@ function textAppearance(frame) {
 	}
 
 	const max = Math.min(frame.w, frame.h) / 2;
-	const padding = input('Padding · mm', textPadding(frame), value => {
-		style.padding = clamp(Number(value), 0, max);
+	const padding = numberInput('Padding', textPadding(frame), value => {
+		style.padding = clamp(value, 0, max);
 		change('Frame padding saved');
-	}, {type: 'number', min: 0, max, step: 'any'});
+	}, { unit: 'mm', min: 0, max });
 
 	return group('Appearance',
 		cols(
@@ -1116,14 +1215,35 @@ function tableControls(frame){
 		: el('p', {}, 'Select a header to edit its heading, or a cell to edit its value and row dividers.');
   const header=c?input('Column heading',c.label,v=>{c.label=v;change('Column heading saved');},{id:'column-heading'}):null;
   header?.querySelector('input').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.target.blur();}});
-  const columnWidth=c?input('Column width weight',Number.isFinite(c.width)?c.width:Math.round(100/frame.columns.length),v=>{c.width=clamp(Number(v)||1,1,100);change();},{type:'number',min:1,max:100}):null;
-  const setDivider=(key,value)=>{r.divider={...rowDivider(r),[key]:value};change('Row divider saved');};
-  const dividers=r?group('Row '+(rowIdx+1)+' dividers',
-    check('Bold row',Boolean(r.bold),value=>{r.bold=value;change();}),
-    check('Divider on top',rowDivider(r).top,value=>setDivider('top',value)),
-    check('Divider on bottom',rowDivider(r).bottom,value=>setDivider('bottom',value)),
-    input('Line width · pt',rowDivider(r).width,value=>{if(value!==''&&Number.isFinite(Number(value)))setDivider('width',clamp(Number(value),.1,10));},{type:'number',min:.1,max:10,step:.05}),
-    input('Space after · mm',r.spaceAfter??0,value=>{if(value!==''&&Number.isFinite(Number(value))){r.spaceAfter=clamp(Number(value),0,100);change('Row spacing saved');}},{type:'number',min:0,max:100,step:.1,title:'Extra bottom padding for every cell in this row.'})):null;
+	const weight = Number.isFinite(c?.width) ? c.width : Math.round(100 / frame.columns.length);
+	const columnWidth = c ? numberInput('Column width weight', weight, value => {
+		c.width = clamp(value, 1, 100);
+		change();
+	}, { min: 1, max: 100 }) : null;
+	const setDivider = (key, value) => {
+		r.divider = { ...rowDivider(r), [key]: value };
+		change('Row divider saved');
+	};
+	const dividers = r ? group('Row ' + (rowIdx + 1) + ' dividers',
+		check('Bold row', Boolean(r.bold), value => {
+			r.bold = value;
+			change();
+		}),
+		check('Divider on top', rowDivider(r).top, value => setDivider('top', value)),
+		check('Divider on bottom', rowDivider(r).bottom, value => setDivider('bottom', value)),
+		numberInput('Line width', rowDivider(r).width, value => {
+			setDivider('width', clamp(value, 0.1, 10));
+		}, { unit: 'pt', min: 0.1, max: 10, increment: 0.05 }),
+		numberInput('Space after', r.spaceAfter ?? 0, value => {
+			r.spaceAfter = clamp(value, 0, 100);
+			change('Row spacing saved');
+		}, {
+			unit: 'mm',
+			min: 0,
+			max: 100,
+			title: 'Extra bottom padding for every cell in this row.'
+		})
+	) : null;
   const references=r&&c?el('div',{id:'cell-references',role:'group','aria-label':'Referenced cells'}):null;
   return el('div',{},group('Table',field,references,header,columnWidth,
     c?cols(dropdown('Column alignment',[['left','Left'],['center','Center'],['right','Right']],c.align||'left',value=>{c.align=value;change();}),dropdown('Column format',[['plain','Plain'],['currency','EUR'],['duration','Duration']],c.format||'plain',value=>{c.format=value;change();})):null,
@@ -1194,10 +1314,20 @@ function drawProperties() {
 		target.append(alignmentTools());
 		return;
 	}
-  if(!selected){
-    const paper=group('Page size',
-      dropdown('Preset',[['','Custom'],...Object.keys(formats).map(k=>[k,k])],Object.entries(formats).find(([,v])=>v[0]===page.width&&v[1]===page.height)?.[0]||'',value=>{if(formats[value])resizePage(...formats[value]);}),
-      cols(input('Width · mm',page.width,val=>resizePage(Number(val),page.height),{type:'number',min:50,max:1000,step:.1}),input('Height · mm',page.height,val=>resizePage(page.width,Number(val)),{type:'number',min:50,max:1000,step:.1})),
+	if (!selected) {
+		const limits = { unit: 'mm', min: 50, max: 1000 };
+		const preset = Object.keys(formats).find(key => {
+			const [width, height] = formats[key];
+			return width === page.width && height === page.height;
+		});
+		const paper = group('Page size',
+			dropdown('Preset', [['', 'Custom'], ...Object.keys(formats).map(key => [key, key])], preset || '', value => {
+				if (formats[value]) resizePage(...formats[value]);
+			}),
+			cols(
+				numberInput('Width', page.width, value => resizePage(value, page.height), limits),
+				numberInput('Height', page.height, value => resizePage(page.width, value), limits)
+			),
 			row(
 				btn('Rotate page', () => resizePage(page.height, page.width)),
 				btn('Delete page', deletePage, { disabled: project.pages.length === 1, class: 'danger' })
@@ -1208,16 +1338,14 @@ function drawProperties() {
 			el('p', {}, 'Grid ' + settings.gridSize + ' mm · Snap ' + settings.snapSize + ' mm'),
 			el('p', {}, 'Arrow keys move the selection by 1 mm. Hold Shift to move by 10 mm.')
 		));
-    return;
-  }
-  const f=selected;
+		return;
+	}
+	const f = selected;
   const amount=defaultAmount(project);
   const example=amount?.type==='ref'?formatFormula(amount,tableFrames(project)):'=Items!E6';
-	const dimension = (label, key) => input(label, f[key], (value) => {
-		if (value !== '' && Number.isFinite(Number(value))) {
-			updateGeometry(f, { [key]: Number(value) });
-		}
-	}, { type: 'number', step: 0.1, 'data-geometry': key });
+	const dimension = (label, key) => numberInput(label, f[key], value => {
+		updateGeometry(f, { [key]: value });
+	}, { unit: 'mm', 'data-geometry': key });
 	const name = input('Name', f.name, value => {
 		const clean = value.trim();
 		if (!clean) return status('Name cannot be blank.', true);
@@ -1228,8 +1356,8 @@ function drawProperties() {
 		change();
 	});
 	const dimensions = cols(
-		el('div', {}, dimension('X · mm', 'x'), dimension('Y · mm', 'y')),
-		el('div', {}, dimension('Width · mm', 'w'), dimension('Height · mm', 'h'))
+		el('div', {}, dimension('X', 'x'), dimension('Y', 'y')),
+		el('div', {}, dimension('Width', 'w'), dimension('Height', 'h'))
 	);
 	const actions = row(
 		btn('Send back', () => {
@@ -1273,10 +1401,14 @@ function drawProperties() {
     el('p',{},'Anyone can read the included data. Recipients can paste the entire IS1 block into the ',verifierLink(),'. Share your public key separately.'),
     row(btn('Signing keys',openKeys),btn('Sign invoice',()=>signCurrentInvoice().catch(e=>status(e.message,true)),{disabled:!keys}),btn('Verify',async()=>{await checkSignature();status(signatureStatus==='valid'?'Signature matches this invoice.':'Signature is missing or does not match.',signatureStatus!=='valid');},{disabled:!project.signature}))));
 }
-function resizePage(width,height){
-  if(!(width>=50&&height>=50&&width<=1000&&height<=1000))return status('Page dimensions must be 50–1,000 mm.',true);
-  page.width=Math.round(width*10)/10;page.height=Math.round(height*10)/10;
-  page.frames.forEach(f=>Object.assign(f,constrain(page,f)));change('Page dimensions saved');
+function resizePage(width, height) {
+	if (!(width >= 50 && height >= 50 && width <= 1000 && height <= 1000)) {
+		return status('Page dimensions must be 50–1,000 mm.', true);
+	}
+	page.width = width;
+	page.height = height;
+	page.frames.forEach(frame => Object.assign(frame, constrain(page, frame)));
+	change('Page dimensions saved');
 }
 const projectDateFormat=new Intl.DateTimeFormat(undefined,{dateStyle:'medium',timeStyle:'short'});
 function projectDate(value){
@@ -1932,26 +2064,20 @@ function showColumnWidth() {
 }
 
 function fillSettings(values) {
-	const spacing = (label, name) => input(label + ' · mm', values[name], null, {
-		type: 'number',
+	const setting = (label, name, unit = 'mm') => numberInput(label, values[name], null, {
+		unit,
 		name,
 		required: true,
 		...spacingLimits(name)
 	});
-	$('#canvas-settings').replaceChildren(spacing('Grid size', 'gridSize'), spacing('Snap size', 'snapSize'));
+	$('#canvas-settings').replaceChildren(setting('Grid size', 'gridSize'), setting('Snap size', 'snapSize'));
 	$('#margin-settings').replaceChildren(
-		spacing('Top', 'marginTop'), spacing('Bottom', 'marginBottom'),
-		spacing('Left', 'marginLeft'), spacing('Right', 'marginRight')
+		setting('Top', 'marginTop'), setting('Bottom', 'marginBottom'),
+		setting('Left', 'marginLeft'), setting('Right', 'marginRight')
 	);
 	$('#column-settings').replaceChildren(
-		ctrl('Number of columns', el('input', {
-			type: 'number',
-			name: 'columnCount',
-			value: values.columnCount,
-			required: true,
-			...spacingLimits('columnCount')
-		})),
-		spacing('Gap', 'columnGap')
+		setting('Number of columns', 'columnCount', ''),
+		setting('Gap', 'columnGap')
 	);
 	showColumnWidth();
 }
@@ -2002,8 +2128,13 @@ $('#print').addEventListener('click',async()=>{
   });
   const warning=clipped.some(needsProof)?' A clipped verification block cannot be verified.':'';
   if(clipped.length&&!confirm('Some frames may clip content: '+clipped.map(f=>f.name).join(', ')+'.'+warning+' Print anyway?'))return;
-  preparePrintTitle();
-  try{window.print();}catch(error){restorePrintTitle();throw error;}
+	preparePrint();
+	try {
+		window.print();
+	} catch (error) {
+		restoreAfterPrint();
+		throw error;
+	}
 });
 document.querySelectorAll('dialog').forEach(dialog=>setupDialog(dialog,$('#viewport')));
 document.querySelectorAll('[data-close]').forEach(x=>x.addEventListener('click',()=>x.closest('dialog').close()));

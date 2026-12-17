@@ -2,6 +2,17 @@
 
 ## 2026-12-17
 
+- Safari now scales each invoice page down to fit a smaller printable
+  area, keeping the footer on the same sheet and preserving intentional
+  blank pages.
+- Printing or saving a PDF in Safari now keeps the canvas at its previous
+  position. A fractional page height no longer adds a blank sheet after
+  each invoice page.
+- Numeric fields in Properties and Settings now have matching arrows on
+  the left and show units beside the value. Click an arrow or press ↑ or ↓
+  to reach the next step. Shift uses a tenfold step and Tab skips the
+  buttons. Typed fractions are preserved, including precise page sizes.
+  The number of columns still requires a whole number.
 - **Settings → Columns** divides the area inside the margins into equal
   columns with an adjustable gap in millimeters. The magenta and purple
   guides follow each page’s size and stay out of preview and print.

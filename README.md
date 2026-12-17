@@ -63,13 +63,24 @@ for that deployment. Local copies show `local` and need no build step.
   undoes moves and resizes, including arrow-key and dimension edits. The last
   100 changes are available until you open a project or reload. The Properties panel
   accepts precise dimensions in mm. It also controls page formats and layer order.
-  Millimeter steppers change values by 1 mm, or 10 mm while holding Shift.
-  This also works with the input's up/down arrow keys; fractional values can
-  still be entered directly.
   Frame coordinates are arranged as X/Y on the left and width/height on the
   right. Tab and Shift+Tab follow X → Y → width → height, skipping steppers.
   Drag a frame above or below another in **Page Items** to change its
   stacking order. The top item is in front.
+- In **Properties** and **Settings**, click the arrows to the left of a
+  number or press **↑** or **↓**. Each step moves to the next multiple
+  in that direction. Hold **Shift** for ten times the step size. For
+  example, **Shift+↑** changes line height from 1.19 to 1.2, then 1.3.
+  You can type fractions directly in every field except the column count.
+
+  | Field | Step | With Shift |
+  | --- | ---: | ---: |
+  | Measurements in millimeters | 1 mm | 10 mm |
+  | Font size | 0.5 pt | 5 pt |
+  | Line height | 0.01 | 0.1 |
+  | Row divider width | 0.05 pt | 0.5 pt |
+  | Column width weight and number of columns | 1 | 10 |
+
 - **Shift-click** frames on one page or their names in **Page Items** to add
   or remove them from the selection. Drag any selected blue label or use
   the arrow keys to move them together. Click blank paper to clear the
@@ -192,8 +203,9 @@ for that deployment. Local copies show `local` and need no build step.
   checks for clipped frames and missing verification blocks first.
   Both hide the editor controls. The suggested PDF filename uses the
   invoice number and recipient name. Set browser print scale to 100%, disable
-  headers and footers, and choose the matching paper size if required. The
-  stylesheet requests per-page sizes. Browser/printer support for mixed media
+  headers and footers, and choose the matching paper size for accurate
+  dimensions. Safari scales a page down if the printable area is smaller,
+  keeping the footer on the same sheet. Browser/printer support for mixed media
   and borderless physical printing varies. Frames have fixed heights; a table
   does not automatically flow across pages. Always preview an invoice.
 - **Invoice Data** marks XRechnung fields with a red dot when empty and a
@@ -281,6 +293,8 @@ Run `CHROMIUM=/path/to/chromium node tests/browser-mapping.cjs` to verify custom
 Run the browser checks in `tests/browser-invoice.cjs` and `tests/browser-keys.cjs`
 for seller details, page fields and password-protected key storage and recovery.
 Run `tests/browser-settings.cjs` to check canvas preferences and snapping.
+Run `tests/browser-steppers.cjs` to check fractional input, step sizes,
+keyboard navigation and the position of the controls.
 Run `tests/browser-editing.cjs` to check editor focus, undo, cell navigation
 and coordinate tooltips.
 Run `tests/browser-rows.cjs` to check the preview shortcut, row handles,
@@ -304,6 +318,11 @@ pages, edit the title and an Items cell, and check for overset text.
 On page two, the empty graphic frame should measure 38 × 38 mm at
 X 40 mm and Y 120 mm from the top left of the page.
 Run `tests/browser-viewport.cjs` for canvas scrolling, zoom and print layout.
+Run `tests/browser-print.cjs` with Poppler’s `pdftotext` to check PDF page
+counts, paper dimensions and canvas position after printing or canceling.
+In Safari, add seven blank pages to the A4 sample and preview it on both
+A4 and US Letter paper. Expect eight sheets on each, with the invoice
+footer on the first sheet. Cancel and check that the canvas stays in place.
 Run `tests/browser-dialogs.cjs` with the same setup to check dragging,
 collapsing and retaining drafts in nested dialogs.
 For KoSIT use the steps in the XRechnung documentation. Do not assume tax/legal compliance beyond the
