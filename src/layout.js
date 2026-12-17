@@ -1,4 +1,4 @@
-import { textPadding } from './model.js';
+import { maxFramesPerPage, textPadding } from './model.js';
 
 export const clamp = (n, lo, hi) => Math.min(Math.max(n, lo), hi);
 export function constrain(page, rect) {
@@ -6,6 +6,89 @@ export function constrain(page, rect) {
 		h = clamp(rect.h, Math.min(rect.type === 'text' ? 1 : 8, page.height), page.height);
 	return { x: clamp(rect.x, 0, page.width - w), y: clamp(rect.y, 0, page.height - h), w, h };
 }
+
+export function geometrySnapshot(frames) {
+	const before = new Map();
+	for (const frame of frames) {
+		const { x, y, w, h } = frame;
+		before.set(frame, { x, y, w, h });
+	}
+	return before;
+}
+
+// Use the same limits for the live preview and the final move.
+function translation(page, before, dx, dy) {
+	let minX = -Infinity;
+	let minY = -Infinity;
+	let maxX = Infinity;
+	let maxY = Infinity;
+	for (const { x, y, w, h } of before.values()) {
+		minX = Math.max(minX, -x);
+		minY = Math.max(minY, -y);
+		maxX = Math.min(maxX, page.width - w - x);
+		maxY = Math.min(maxY, page.height - h - y);
+	}
+	if (minX > maxX + 1e-8 || minY > maxY + 1e-8) return null;
+	return { dx: clamp(dx, minX, maxX), dy: clamp(dy, minY, maxY) };
+}
+
+export function moveFrames(page, before, dx, dy) {
+	const offset = translation(page, before, dx, dy);
+	if (!offset) return false;
+	for (const [frame, { x, y }] of before) {
+		frame.x = Math.max(0, x + offset.dx);
+		frame.y = Math.max(0, y + offset.dy);
+	}
+	return true;
+}
+
+export function transferFrames(source, destination, before, dx = 0, dy = 0) {
+	if (destination.frames.length + before.size > maxFramesPerPage) {
+		throw Error('Move cancelled. A page can hold up to ' + maxFramesPerPage + ' frames.');
+	}
+	if (!moveFrames(destination, before, dx, dy)) {
+		throw Error('Move cancelled. The selection is too large for this page.');
+	}
+	// Move the original objects in stacking order so all reference IDs survive.
+	const indices = new Map();
+	source.frames = source.frames.filter((frame, index) => {
+		if (!before.has(frame)) return true;
+		indices.set(frame, index);
+		destination.frames.push(frame);
+		return false;
+	});
+	return indices;
+}
+
+export function arrangeFrames(page, frames, axis, mode) {
+	const size = axis === 'x' ? 'w' : 'h';
+	const limit = axis === 'x' ? page.width : page.height;
+	const center = frame => frame[axis] + frame[size] / 2;
+	const start = Math.min(...frames.map(frame => frame[axis]));
+	const end = Math.max(...frames.map(frame => frame[axis] + frame[size]));
+	if (mode === 'distribute') {
+		if (frames.length < 3) return;
+		// Sort a copy to retain layer order. Snap would distort fractional intervals.
+		const ordered = [...frames].sort((a, b) => center(a) - center(b));
+		const first = center(ordered[0]);
+		const interval = (center(ordered.at(-1)) - first) / (ordered.length - 1);
+		const positions = ordered.slice(1, -1).map((frame, i) => {
+			const position = first + interval * (i + 1) - frame[size] / 2;
+			if (position < -1e-8 || position + frame[size] > limit + 1e-8) {
+				throw Error('Cannot distribute within the page. Move the outer frames farther from the edges.');
+			}
+			return [frame, clamp(position, 0, limit - frame[size])];
+		});
+		for (const [frame, position] of positions) frame[axis] = position;
+		return;
+	}
+	for (const frame of frames) {
+		if (mode === 'start') frame[axis] = start;
+		if (mode === 'center') frame[axis] = (start + end - frame[size]) / 2;
+		if (mode === 'end') frame[axis] = end - frame[size];
+	}
+}
+
 function svg(tag, attributes) {
 	const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
 	for (const [name, value] of Object.entries(attributes)) {
@@ -56,7 +139,35 @@ export function pageGuides({ width, height }, settings, showGrid) {
 	return guides;
 }
 
-export function bindFrame(element, frame, page, guides, onChange, getSnapSize) {
+function previewDrop(target, destination, before, dx, dy) {
+	target.classList.add('page-drop');
+	const ghosts = [];
+	const offset = translation(destination, before, dx, dy);
+	if (target.classList.contains('sheet') && offset) {
+		for (const { x, y, w, h } of before.values()) {
+			const ghost = document.createElement('div');
+			ghost.className = 'page-ghost';
+			ghost.dataset.printHide = 'true';
+			Object.assign(ghost.style, {
+				left: x + offset.dx + 'mm',
+				top: y + offset.dy + 'mm',
+				width: w + 'mm',
+				height: h + 'mm'
+			});
+			target.append(ghost);
+			ghosts.push(ghost);
+		}
+	}
+	return {
+		destination, dx, dy,
+		clear() {
+			target.classList.remove('page-drop');
+			for (const ghost of ghosts) ghost.remove();
+		}
+	};
+}
+
+export function bindFrame(element, frame, { page, pages, guides, positions, onChange, getSnapSize }) {
 	const selected = element.classList.contains('selected');
 	const outline = svg('path', { class: selected ? 'frame-guide selected' : 'frame-guide' });
 	const text = element.querySelector('.frame-text');
@@ -77,6 +188,7 @@ export function bindFrame(element, frame, page, guides, onChange, getSnapSize) {
 
 	position();
 	if (!selected) return;
+	positions.set(frame, position);
 
 	element.addEventListener('pointerdown', (event) => {
 		if (event.button !== 0) return;
@@ -85,15 +197,19 @@ export function bindFrame(element, frame, page, guides, onChange, getSnapSize) {
 		event.preventDefault();
 		const sheet = element.closest('.sheet').getBoundingClientRect();
 		const scale = page.width / sheet.width;
-		const origin = { type: frame.type, x: frame.x, y: frame.y, w: frame.w, h: frame.h };
+		const before = geometrySnapshot(positions.keys());
+		const origin = before.get(frame);
 		const startX = event.clientX,
 			startY = event.clientY;
 		const step = getSnapSize();
 		const snap = (n) => Number((Math.round(n / step) * step).toFixed(6));
 		element.setPointerCapture(event.pointerId);
 		let firstAxis;
+		let drop;
 		const move = (e) => {
 			if (e.pointerId !== event.pointerId) return;
+			drop?.clear();
+			drop = null;
 			const dx = (e.clientX - startX) * scale;
 			const dy = (e.clientY - startY) * scale;
 			if (!firstAxis) {
@@ -103,27 +219,60 @@ export function bindFrame(element, frame, page, guides, onChange, getSnapSize) {
 			// Preserve the locked axis exactly, even if it is off the snap grid.
 			const horizontal = !e.shiftKey || firstAxis === 'x';
 			const vertical = !e.shiftKey || firstAxis === 'y';
-			const next = { ...origin };
 			if (resize) {
+				const next = { ...origin, type: frame.type };
 				if (horizontal) next.w = Math.min(page.width - origin.x, snap(origin.w + dx));
 				if (vertical) next.h = Math.min(page.height - origin.y, snap(origin.h + dy));
+				Object.assign(frame, constrain(page, next));
 			} else {
-				if (horizontal) next.x = snap(origin.x + dx);
-				if (vertical) next.y = snap(origin.y + dy);
+				// With pointer capture, event.target stays on the original frame.
+				const underPointer = document.elementFromPoint(e.clientX, e.clientY);
+				const target = underPointer?.closest('[data-page-index]');
+				const destination = target && pages[target.dataset.pageIndex];
+				if (destination && destination !== page) {
+					moveFrames(page, before, 0, 0);
+					let x = 0;
+					let y = 0;
+					if (target.classList.contains('sheet')) {
+						const bounds = target.getBoundingClientRect();
+						const localX = dx + (sheet.left - bounds.left) * scale;
+						const localY = dy + (sheet.top - bounds.top) * scale;
+						if (horizontal) x = snap(origin.x + localX) - origin.x;
+						if (vertical) y = snap(origin.y + localY) - origin.y;
+					}
+					drop = previewDrop(target, destination, before, x, y);
+				} else if (underPointer?.closest('.left-panel')) {
+					// Missing the icon should not send the selection to the page edge.
+					moveFrames(page, before, 0, 0);
+				} else {
+					const x = horizontal ? snap(origin.x + dx) - origin.x : 0;
+					const y = vertical ? snap(origin.y + dy) - origin.y : 0;
+					moveFrames(page, before, x, y);
+				}
 			}
-			Object.assign(frame, constrain(page, next));
-			position();
+			for (const update of positions.values()) update();
 		};
-		const stop = (e) => {
-			if (e.pointerId !== event.pointerId) return;
+		const stop = e => {
+			if (e.type === 'keydown') {
+				if (e.key !== 'Escape') return;
+				e.preventDefault();
+			} else if (e.pointerId !== event.pointerId) return;
 			element.removeEventListener('pointermove', move);
 			element.removeEventListener('pointerup', stop);
-			element.removeEventListener('pointercancel', stop);
-			onChange(origin);
+			document.removeEventListener('lostpointercapture', stop);
+			document.removeEventListener('keydown', stop, true);
+			drop?.clear();
+			if (e.type === 'pointerup') {
+				onChange(before, drop);
+			} else {
+				for (const [item, rect] of before) Object.assign(item, rect);
+				for (const update of positions.values()) update();
+			}
 		};
 		element.addEventListener('pointermove', move);
 		element.addEventListener('pointerup', stop);
-		element.addEventListener('pointercancel', stop);
+		document.addEventListener('lostpointercapture', stop);
+		document.addEventListener('keydown', stop, true);
 	});
 }
 export function setupPrint(pages) {

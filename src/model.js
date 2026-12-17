@@ -10,6 +10,7 @@ export function id(){
   const hex=Array.from(bytes,byte=>byte.toString(16).padStart(2,'0')).join('');
   return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join('-');
 }
+export const maxFramesPerPage = 250;
 export const formats = {A4:[210,297], A5:[148,210], A3:[297,420], Letter:[215.9,279.4]};
 export const partyFields = {name:'Legal name',street:'Street and number',city:'City',postcode:'Postal code',country:'Country code',email:'Email',endpoint:'Electronic address',endpointScheme:'Address scheme',vatId:'VAT ID',taxId:'Tax number',registrationId:'Legal registration ID',identifier:'Seller identifier',contactName:'Contact person',phone:'Telephone',iban:'IBAN',bic:'BIC'};
 export const invoiceFields = {number:'Invoice number',issueDate:'Issue date',dueDate:'Due date',deliveryDate:'Supply or service date',buyerReference:'Buyer reference'};
@@ -119,7 +120,11 @@ export function readProject(text){
   const knownTypes=new Set(['text','table','girocode','signature']);
   for(const page of p.pages){
     validId(page.id);
-    requireCondition(finite(page.width,50,1000)&&finite(page.height,50,1000)&&Array.isArray(page.frames)&&page.frames.length<=250,'Invalid page size or frames.');
+		requireCondition(
+			finite(page.width, 50, 1000) && finite(page.height, 50, 1000) &&
+			Array.isArray(page.frames) && page.frames.length <= maxFramesPerPage,
+			'Invalid page size or frames.'
+		);
     for(const f of page.frames){
       validId(f.id);
       if(f.type==='girocode'&&f.quietZone!==undefined)requireCondition(typeof f.quietZone==='boolean','Invalid Girocode safe zone setting.');

@@ -18,6 +18,16 @@ const { chromium } = require('playwright');
 		const entry = page.locator('#cell-entry');
 		const preview = () => page.getAttribute('#preview', 'aria-pressed');
 		const drag = async (from, to, cancel = false) => {
+			// A redraw creates all buttons at the top until ResizeObserver
+			// has measured the new rows. Wait before reading drag coordinates.
+			await page.waitForFunction(() => {
+				const table = document.querySelector('table[aria-label="Items"]');
+				const handles = table.closest('.frame').querySelector('.row-handles');
+				return [...table.tBodies[0].rows].every((row, i) => {
+					const handle = handles.children[i];
+					return handle.offsetTop === row.offsetTop && handle.offsetHeight === row.offsetHeight;
+				});
+			});
 			const start = await handle(from).boundingBox();
 			const end = await handle(to).boundingBox();
 			const x = start.x + start.width / 2;

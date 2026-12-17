@@ -8,10 +8,13 @@ import { addRowHandles, clearRowHandles } from './row-handles.js';
 import {
 	id, formats, partyFields, invoiceFields, makePage, makeText, makeTable, makeFrame,
 	createProject, duplicateProject, tableFrames, uniqueTableName, defaultFontFamily,
-	defaultTextColor, isRGBColor, textPadding
+	defaultTextColor, isRGBColor, textPadding, maxFramesPerPage
 } from './model.js';
 import {loadProjects,saveProjects,importProject,download,loadSettings,saveSettings,defaultSettings,spacingLimits} from './storage.js';
-import {bindFrame, pageGuides, constrain, setupPrint, clamp} from './layout.js';
+import {
+	bindFrame, pageGuides, constrain, setupPrint, clamp,
+	geometrySnapshot, moveFrames, arrangeFrames, transferFrames
+} from './layout.js';
 import {
 	compileFormula, formatFormula, evaluateCell, evaluateFormula, cellReferences,
 	formulaReferences, invoiceField, referenceBounds, indexToAddress
@@ -117,7 +120,11 @@ try{projects=loadProjects();}catch(e){projects=[];storageError=e.message;}
 if(!projects.length)projects=[sample()];
 let activeId;try{activeId=localStorage.getItem('invoice-studio:active');}catch{}
 let project=projects.find(p=>p.id===activeId)||projects[0];
-let page=project.pages[0], selected=null, cellSelection=null, zoom=.7, signatureStatus='', keys=null;
+let page = project.pages[0];
+let selection = [];
+let selected = null;
+let cellSelection = null;
+let zoom = .7, signatureStatus = '', keys = null;
 let preview=false;
 let settings=loadSettings();
 const snapStep=()=>$('#snap').checked?settings.snapSize:0.1;
@@ -160,51 +167,129 @@ function change(msg){if(project.signature)signatureStatus='';persist(msg);draw()
 // Keep geometry history separate from the native undo stacks of text fields.
 const geometryHistory = [];
 
-function saveGeometry(p, frame, { x, y, w, h }) {
-	if (frame.x === x && frame.y === y && frame.w === w && frame.h === h) {
+function rememberGeometry(entry) {
+	geometryHistory.push(entry);
+	if (geometryHistory.length > 100) geometryHistory.shift();
+}
+
+function saveGeometry(p, before, message = 'Frame geometry saved') {
+	const unchanged = [...before].every(([frame, { x, y, w, h }]) =>
+		frame.x === x && frame.y === y && frame.w === w && frame.h === h
+	);
+	if (unchanged) {
 		// Restore clamped inputs without recording a move.
 		drawProperties();
 		return;
 	}
-	geometryHistory.push({ page: p, frame, before: { x, y, w, h } });
-	if (geometryHistory.length > 100) geometryHistory.shift();
-	change('Frame geometry saved');
+	rememberGeometry({ page: p, before });
+	change(message);
+}
+
+function moveToPage(source, before, { destination, dx, dy }) {
+	if (source === destination || !finishPropertyEdit()) return;
+	let indices;
+	try {
+		indices = transferFrames(source, destination, before, dx, dy);
+	} catch (error) {
+		status(error.message, true);
+		return;
+	}
+	rememberGeometry({ page: source, before, destination, indices });
+	setSelection(destination, [...indices.keys()]);
+	const label = before.size === 1 ? 'frame' : before.size + ' frames';
+	change('Moved ' + label + ' to page ' + (project.pages.indexOf(destination) + 1));
+	$('.frame.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function updateGeometry(frame, patch) {
-	const { x, y, w, h, type } = frame;
-	Object.assign(frame, constrain(page, { x, y, w, h, type, ...patch }));
-	saveGeometry(page, frame, { x, y, w, h });
+	const before = geometrySnapshot([frame]);
+	Object.assign(frame, constrain(page, { ...before.get(frame), type: frame.type, ...patch }));
+	saveGeometry(page, before);
 }
 
 function undoGeometry() {
 	while (geometryHistory.length) {
 		const entry = geometryHistory.pop();
-		if (!project.pages.includes(entry.page) || !entry.page.frames.includes(entry.frame)) continue;
-		if (selected !== entry.frame) cellSelection = null;
-		page = entry.page;
-		selected = entry.frame;
-		Object.assign(selected, constrain(page, { type: selected.type, ...entry.before }));
-		change('Restored frame position and size');
+		if (!project.pages.includes(entry.page)) continue;
+		const current = entry.destination ?? entry.page;
+		if (!project.pages.includes(current)) continue;
+		const frames = [...entry.before.keys()].filter(frame => current.frames.includes(frame));
+		if (!frames.length) continue;
+		if (entry.destination) {
+			if (entry.page.frames.length + frames.length > maxFramesPerPage) {
+				geometryHistory.push(entry);
+				return status('Cannot undo this move. The original page is full.', true);
+			}
+			current.frames = current.frames.filter(frame => !entry.before.has(frame));
+			for (const [frame, index] of entry.indices) {
+				if (frames.includes(frame)) entry.page.frames.splice(index, 0, frame);
+			}
+		}
+		setSelection(entry.page, frames, frames.includes(selected) ? cellSelection : null);
+		for (const frame of frames) {
+			const rect = entry.before.get(frame);
+			// A page may have been resized since this move.
+			const w = Math.min(rect.w, page.width);
+			const h = Math.min(rect.h, page.height);
+			Object.assign(frame, { w, h, x: Math.min(rect.x, page.width - w), y: Math.min(rect.y, page.height - h) });
+		}
+		change(frames.length > 1 ? 'Restored frame positions' : 'Restored frame position and size');
 		$('#viewport').focus({ preventScroll: true });
 		$('.frame.selected')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 		return;
 	}
 }
 
-function select(p,frame=null,cell=null,keepScroll=false){
-  if(keepScroll && p===page && !frame && !selected)return;
-  page=p;selected=frame;cellSelection=cell;draw();
-  if(!keepScroll)document.getElementById('slot-'+p.id)?.scrollIntoView({block:'nearest',inline:'center'});
+function setSelection(p, frames, cell = null) {
+	page = p;
+	selection = frames;
+	// Content and resize controls are available only for a single frame.
+	selected = frames.length === 1 ? frames[0] : null;
+	cellSelection = selected ? cell : null;
+}
+
+function select(p, frame = null, cell = null, keepScroll = false) {
+	if (keepScroll && p === page && !frame && !selection.length) return;
+	setSelection(p, frame ? [frame] : [], cell);
+	draw();
+	if (!keepScroll) document.getElementById('slot-' + p.id)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+function finishPropertyEdit() {
+	const cell = $('#cell-entry');
+	$('#properties :focus')?.blur();
+	if (!cell?.hasAttribute('aria-invalid')) return true;
+	cell.focus();
+	return false;
+}
+
+function toggleFrame(p, frame) {
+	if (!finishPropertyEdit()) return;
+	const current = p === page ? selection : [];
+	const frames = current.includes(frame) ? current.filter(f => f !== frame) : [...current, frame];
+	setSelection(p, frames);
+	draw();
+}
+
+function prepareSelection(event) {
+	// Keep the target in place until the click. Blurring an edited cell
+	// triggers a save which rebuilds both the canvas and the layer list.
+	if (event.shiftKey) event.preventDefault();
 }
 function pickProject(p){
 	geometryHistory.length = 0;
-  project=p;page=p.pages[0];selected=null;cellSelection=null;signatureStatus='';canvasWidth=0;
+	project = p;
+	setSelection(p.pages[0], []);
+	signatureStatus = '';
+	canvasWidth = 0;
   saveLibrary('Opened '+p.name);
   draw();
   if(p.signature)checkSignature();
 }
 function newFrame(type){
+	if (page.frames.length >= maxFramesPerPage) {
+		return status('This page already has ' + maxFramesPerPage + ' frames.', true);
+	}
   let f;
   if(type==='text')f=makeText('Text frame','Edit this text in Properties.',16,26,82,27);
   else if(type==='table')f=makeTable(uniqueTableName(project),16,60,Math.min(172,page.width-16),40);
@@ -213,7 +298,10 @@ function newFrame(type){
     const amount=defaultAmount(project);
     if(amount)f.bindings.amount={ast:amount};
   }
-  Object.assign(f,constrain(page,f));page.frames.push(f);selected=f;cellSelection=null;change('Added '+types[type].toLowerCase());
+	Object.assign(f, constrain(page, f));
+	page.frames.push(f);
+	setSelection(page, [f]);
+	change('Added ' + types[type].toLowerCase());
   document.querySelector('.frame.selected')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
 function draw(){
@@ -223,47 +311,107 @@ function draw(){
   $('#format-caption').textContent=fit+'  ·  '+page.width+' × '+page.height+' mm';
   drawStructure();drawProperties();drawCanvas();
 }
-let layerDrag=null;
-function clearLayerDrag(){
-  layerDrag=null;
-  $('#layers').querySelectorAll('button').forEach(button=>{button.classList.remove('dragging');delete button.dataset.drop;});
+let layerDrag = null;
+
+function clearLayerDrag() {
+	layerDrag = null;
+	for (const button of document.querySelectorAll('#layers button, #pages button')) {
+		button.classList.remove('dragging', 'page-drop');
+		delete button.dataset.drop;
+	}
 }
-function drawStructure(){
-  $('#pages').replaceChildren(...project.pages.map((p,i)=>btn(
-    el('span',{class:'thumb'},String(i+1)),()=>select(p),{'aria-current':p===page,'aria-label':'Select page '+(i+1)}
-  )));
-  [...$('#pages').children].forEach((b,i)=>b.append(el('span',{},'Page '+(i+1))));
-  const layerPage=page;
-  $('#layers').replaceChildren(...[...page.frames].reverse().map(f=>{
-    const button=btn(icon(iconType[f.type]),()=>select(layerPage,f),{
-      'aria-current':f===selected,'aria-label':'Select layer '+f.name,draggable:true,'data-layer':f.id,title:'Drag to reorder '+f.name,
-      ondragstart:e=>{
-        layerDrag={page:layerPage,frame:f};
-        e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',f.id);
-        button.classList.add('dragging');
-      },
-      ondragover:e=>{
-        if(layerDrag?.page!==layerPage||layerDrag.frame===f)return;
-        e.preventDefault();e.dataTransfer.dropEffect='move';
-        $('#layers').querySelectorAll('[data-drop]').forEach(node=>delete node.dataset.drop);
-        const bounds=button.getBoundingClientRect();button.dataset.drop=e.clientY<bounds.y+bounds.height/2?'before':'after';
-      },
-      ondragleave:()=>delete button.dataset.drop,
-      ondragend:clearLayerDrag,
-      ondrop:e=>{
-        if(layerDrag?.page!==layerPage||layerDrag.frame===f)return;
-        e.preventDefault();
-        const moved=layerDrag.frame,bounds=button.getBoundingClientRect(),after=e.clientY>=bounds.y+bounds.height/2;
-        const ordered=[...layerPage.frames].reverse().filter(frame=>frame!==moved);
-        ordered.splice(ordered.indexOf(f)+(after?1:0),0,moved);
-        layerPage.frames=ordered.reverse();
-        clearLayerDrag();change('Layer order saved');
-        $('#layers').querySelector('[data-layer="'+moved.id+'"]')?.focus({preventScroll:true});
-      }
-    });
-    button.append(el('span',{},f.name));return button;
-  }));
+
+function pageButton(p, index) {
+	const number = String(index + 1);
+	const button = btn(el('span', { class: 'thumb' }, number), () => select(p), {
+		'aria-current': p === page,
+		'aria-label': 'Select page ' + number,
+		'data-page-index': index,
+		title: 'Page ' + number + ' · Drop a layer here to move it to this page',
+		ondragover(event) {
+			if (!layerDrag || layerDrag.page === p) return;
+			event.preventDefault();
+			event.dataTransfer.dropEffect = 'move';
+			button.classList.add('page-drop');
+		},
+		ondragleave() {
+			button.classList.remove('page-drop');
+		},
+		ondrop(event) {
+			if (!layerDrag || layerDrag.page === p) return;
+			event.preventDefault();
+			const { page: source, frames } = layerDrag;
+			clearLayerDrag();
+			moveToPage(source, geometrySnapshot(frames), { destination: p });
+		}
+	});
+	return button;
 }
+
+function layerButton(layerPage, frame) {
+	const button = btn(icon(iconType[frame.type]), event => {
+		if (event.shiftKey) toggleFrame(layerPage, frame);
+		else select(layerPage, frame);
+	}, {
+		'aria-pressed': selection.includes(frame),
+		'aria-label': 'Select layer ' + frame.name,
+		onpointerdown: prepareSelection,
+		draggable: true,
+		'data-layer': frame.id,
+		title: 'Drag to reorder or drop onto a page icon to move. Shift-click to change the selection.',
+		ondragstart(event) {
+			const frames = selection.includes(frame) ? selection : [frame];
+			layerDrag = { page: layerPage, frames };
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', frame.id);
+			for (const item of frames) {
+				$('#layers [data-layer="' + CSS.escape(item.id) + '"]').classList.add('dragging');
+			}
+		},
+		ondragover(event) {
+			if (layerDrag?.page !== layerPage || layerDrag.frames.includes(frame)) return;
+			event.preventDefault();
+			event.dataTransfer.dropEffect = 'move';
+			for (const node of document.querySelectorAll('#layers [data-drop]')) delete node.dataset.drop;
+			const bounds = button.getBoundingClientRect();
+			button.dataset.drop = event.clientY < bounds.y + bounds.height / 2 ? 'before' : 'after';
+		},
+		ondragleave() {
+			delete button.dataset.drop;
+		},
+		ondragend: clearLayerDrag,
+		ondrop(event) {
+			if (layerDrag?.page !== layerPage || layerDrag.frames.includes(frame)) return;
+			event.preventDefault();
+			const { frames } = layerDrag;
+			const bounds = button.getBoundingClientRect();
+			const after = event.clientY >= bounds.y + bounds.height / 2;
+			// The panel displays the topmost frame first.
+			const ordered = [...layerPage.frames].reverse();
+			const moved = ordered.filter(item => frames.includes(item));
+			const remaining = ordered.filter(item => !frames.includes(item));
+			remaining.splice(remaining.indexOf(frame) + (after ? 1 : 0), 0, ...moved);
+			layerPage.frames = remaining.reverse();
+			clearLayerDrag();
+			change('Layer order saved');
+			$('#layers [data-layer="' + CSS.escape(moved[0].id) + '"]')?.focus({ preventScroll: true });
+		}
+	});
+	button.append(el('span', {}, frame.name));
+	return button;
+}
+
+function showCurrentPageIcon() {
+	$('#pages [aria-current=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
+function drawStructure() {
+	const previous = $('#pages [aria-current=true]')?.dataset.pageIndex;
+	$('#pages').replaceChildren(...project.pages.map(pageButton));
+	if (Number(previous) !== project.pages.indexOf(page)) showCurrentPageIcon();
+	$('#layers').replaceChildren(...[...page.frames].reverse().map(frame => layerButton(page, frame)));
+}
+
 // Only verified, public signature fields enter the display context. The
 // underlying invoice used for signing and export never refers to its own stamp.
 function displayFields(p = page) {
@@ -344,7 +492,7 @@ function cellText(table,r,c,tables,p){
     return String(value);
   }catch(e){return e.code||'#VALUE!';}
 }
-const referenceColors=['#1677e5','#199350','#dc7312','#9252d5','#db3956','#008e9c','#be429c','#827c08'];
+const referenceColors = Array.from({ length: 8 }, (_, index) => 'var(--reference-' + (index + 1) + ')');
 function showReferences(frame=selected,cell=cellSelection,entry){
   const r=frame?.rows?.find(row=>row.id===cell?.row),c=frame?.columns?.find(col=>col.id===cell?.col);
   const references=r&&c?cellReferences(tableFrames(project),frame,r,c,entry):[];
@@ -385,13 +533,7 @@ function editCell(p, frame, row, col) {
 }
 
 function reorderRow(p, frame, from, to, keyboard) {
-	// Commit an in-progress cell edit before saving the new order.
-	const editor = $('#cell-entry');
-	editor?.blur();
-	if (editor?.hasAttribute('aria-invalid')) {
-		editor.focus();
-		return;
-	}
+	if (!finishPropertyEdit()) return;
 	try {
 		moveRow(project, frame, from, to);
 	} catch (error) {
@@ -399,9 +541,7 @@ function reorderRow(p, frame, from, to, keyboard) {
 		return;
 	}
 	const col = selected === frame ? cellSelection?.col : null;
-	page = p;
-	selected = frame;
-	cellSelection = { row: frame.rows[to].id, col: col ?? frame.columns[0].id };
+	setSelection(p, [frame], { row: frame.rows[to].id, col: col ?? frame.columns[0].id });
 	change('Moved row ' + (from + 1) + ' to ' + (to + 1));
 	if (keyboard) $('.frame.selected .row-handles').children[to].focus();
 }
@@ -411,7 +551,7 @@ function renderTable(frame, p, tables) {
 	frame.rows.forEach((r, rowIndex) => {
 		const tr = el('tr');
 		const divider = rowDivider(r);
-		const line = divider.width + 'pt solid ' + (r.divider ? '#242933' : '#d5d9de');
+		const line = divider.width + 'pt solid ' + (r.divider ? 'var(--table-rule)' : 'var(--table-divider)');
 		frame.columns.forEach((c, colIndex) => {
 			const active = selected === frame && cellSelection?.row === r.id && cellSelection?.col === c.id;
 			const value = cellText(frame, r, c, tables, p);
@@ -612,49 +752,68 @@ function drawCanvas() {
 
 		const sheet = el('section', {
 			class: 'sheet',
+			'data-page-index': i,
 			'aria-label': 'Canvas page ' + (i + 1),
 			onclick: () => select(p, null, null, true)
 		});
 		sheet.inert = preview;
 		const guides = pageGuides(p, settings, showGrid);
+		const positions = new Map();
 
 		for (const f of p.frames) {
-			const isSelected = f === selected;
+			const isSelected = selection.includes(f);
 			const frame = el('div', {
 				class: isSelected ? 'frame selected' : 'frame',
 				'data-frame': f.id,
 				onclick: event => {
 					event.stopPropagation();
 					if (event.target.closest('.move, .grip, .row-handles')) return;
-					if (!isSelected) select(p, f, null, true);
+					if (f !== selected) select(p, f, null, true);
 					if (f.type === 'text') $('#frame-text-entry')?.focus();
 				}
 			});
 			const content = renderers[f.type](f, p, tables);
+			// Intercept Shift-click before table cells and headings open their editors.
+			content.addEventListener('pointerdown', prepareSelection);
+			content.addEventListener('click', event => {
+				if (!event.shiftKey) return;
+				event.stopPropagation();
+				toggleFrame(p, f);
+			}, true);
 			content.style.fontFamily = f.style?.fontFamily || defaultFontFamily(f.type);
 			if (f.style?.size) content.style.fontSize = f.style.size + 'pt';
 			if (f.style?.lineHeight) content.style.lineHeight = f.style.lineHeight;
 			frame.append(content);
-			if (f.type === 'table') {
+			if (f.type === 'table' && (!isSelected || selection.length === 1)) {
 				addRowHandles(frame, f, (from, to, keyboard) => reorderRow(p, f, from, to, keyboard));
 			}
 
 			if (isSelected) {
 				const move = btn(f.name, () => {}, {
 					class: 'move',
-					title: 'Drag to move ' + f.name + '. Hold Shift to lock direction.'
+					title: 'Drag to move ' + f.name + ' here, onto another page or onto its icon. Hold Shift to lock direction.'
 				});
-				const grip = btn('', () => {}, {
+				frame.append(move);
+			}
+			if (f === selected) {
+				frame.append(btn('', () => {}, {
 					class: 'grip',
 					'aria-label': 'Resize ' + f.name,
 					title: 'Drag to resize. Hold Shift to change only width or height.'
-				});
-				frame.append(move, grip);
+				}));
 			}
-			bindFrame(frame, f, p, guides, (origin) => {
-				viewport.focus({ preventScroll: true });
-				saveGeometry(p, f, origin);
-			}, snapStep);
+			bindFrame(frame, f, {
+				page: p,
+				pages: project.pages,
+				guides,
+				positions,
+				getSnapSize: snapStep,
+				onChange(before, drop) {
+					if (drop) moveToPage(p, before, drop);
+					else saveGeometry(p, before);
+					viewport.focus({ preventScroll: true });
+				}
+			});
 			sheet.append(frame);
 		}
 		const title = el('span', {class: 'sheet-title'}, 'PAGE ' + String(i + 1).padStart(2, '0'));
@@ -870,14 +1029,82 @@ function tableControls(frame){
     row(btn('Delete row',()=>{frame.rows.splice(rowIdx,1);cellSelection=null;change();},{disabled:!r||frame.rows.length===1,class:'danger'}),btn('Delete column',()=>{frame.columns.splice(colIdx,1);frame.rows.forEach(x=>delete x.cells[c.id]);cellSelection=null;change();},{disabled:!c||frame.columns.length===1,class:'danger'})),
     el('p',{},'Use =SUM(B1:B3), =ROUND(B1*Rates!C1, 2) or =DUR2MINUTES(B1). Duration arithmetic uses hours.')),dividers);
 }
-function drawProperties(){
-  const target=$('#properties');target.replaceChildren();
+function alignmentTools() {
+	const distribute = selection.length >= 3;
+	function action(label, symbol, axis, mode) {
+		const spacing = mode === 'distribute';
+		const disabled = spacing && !distribute;
+		const button = btn(icon(symbol), () => {
+			const before = geometrySnapshot(selection);
+			try {
+				arrangeFrames(page, selection, axis, mode);
+			} catch (error) {
+				status(error.message, true);
+				return;
+			}
+			saveGeometry(page, before, label + ' · ' + selection.length + ' frames');
+		}, {
+			title: disabled ? 'Select at least three frames to distribute centers' : label,
+			'aria-label': label,
+			disabled
+		});
+		if (spacing) button.append(axis === 'x' ? 'Horizontal' : 'Vertical');
+		return button;
+	}
+
+	return el('div', { class: 'alignment-tools' },
+		group('Align selection',
+			row(
+				action('Align left', 'align-left', 'x', 'start'),
+				action('Align horizontal centers', 'align-center-x', 'x', 'center'),
+				action('Align right', 'align-right', 'x', 'end'),
+				action('Align top', 'align-top', 'y', 'start'),
+				action('Align vertical centers', 'align-center-y', 'y', 'center'),
+				action('Align bottom', 'align-bottom', 'y', 'end')
+			)
+		),
+		group('Distribute centers',
+			row(
+				action('Distribute horizontally', 'distribute-x', 'x', 'distribute'),
+				action('Distribute vertically', 'distribute-y', 'y', 'distribute')
+			),
+			distribute ? null : el('p', {}, 'Select at least three frames to distribute their centers.')
+		)
+	);
+}
+
+function deletePage() {
+	if (project.pages.length === 1) return;
+	if (page.frames.length && !confirm('Delete this page and its frames?')) return;
+	const index = project.pages.indexOf(page);
+	project.pages.splice(index, 1);
+	setSelection(project.pages[index] ?? project.pages.at(-1), []);
+	change('Deleted page ' + (index + 1));
+	document.getElementById('slot-' + page.id).scrollIntoView({ block: 'nearest', inline: 'center' });
+}
+
+function drawProperties() {
+	const target = $('#properties');
+	target.replaceChildren();
+	$('#selection-count').textContent = selection.length > 1 ? selection.length + ' selected' : '';
+	if (selection.length > 1) {
+		target.append(alignmentTools());
+		return;
+	}
   if(!selected){
     const paper=group('Page size',
       dropdown('Preset',[['','Custom'],...Object.keys(formats).map(k=>[k,k])],Object.entries(formats).find(([,v])=>v[0]===page.width&&v[1]===page.height)?.[0]||'',value=>{if(formats[value])resizePage(...formats[value]);}),
       cols(input('Width · mm',page.width,val=>resizePage(Number(val),page.height),{type:'number',min:50,max:1000,step:.1}),input('Height · mm',page.height,val=>resizePage(page.width,Number(val)),{type:'number',min:50,max:1000,step:.1})),
-      row(btn('Rotate page',()=>resizePage(page.height,page.width)),btn('Delete page',()=>{if(confirm('Delete this page and its frames?')){project.pages.splice(project.pages.indexOf(page),1);page=project.pages[0];change();}},{disabled:project.pages.length===1,class:'danger'})));
-    target.append(paper,group('Canvas',el('p',{},'Select a frame to move it, resize it, or edit its content.'),el('p',{},'Grid '+settings.gridSize+' mm · Snap '+settings.snapSize+' mm'),el('p',{},'Arrow keys move a selected frame by 1 mm. Hold Shift to move by 10 mm.')));
+			row(
+				btn('Rotate page', () => resizePage(page.height, page.width)),
+				btn('Delete page', deletePage, { disabled: project.pages.length === 1, class: 'danger' })
+			)
+		);
+		target.append(paper, group('Canvas',
+			el('p', {}, 'Shift-click frames on the page or in Layers to align or distribute them.'),
+			el('p', {}, 'Grid ' + settings.gridSize + ' mm · Snap ' + settings.snapSize + ' mm'),
+			el('p', {}, 'Arrow keys move the selection by 1 mm. Hold Shift to move by 10 mm.')
+		));
     return;
   }
   const f=selected;
@@ -888,12 +1115,38 @@ function drawProperties(){
 			updateGeometry(f, { [key]: Number(value) });
 		}
 	}, { type: 'number', step: 0.1, 'data-geometry': key });
-  target.append(group(types[f.type],input('Name',f.name,v=>{
-    const clean=v.trim();if(!clean)return status('Name cannot be blank.',true);
-    if(f.type==='table'&&tableFrames(project).some(t=>t!==f&&t.name.toLowerCase()===clean.toLowerCase()))return status('Use a unique table name.',true);
-    f.name=clean;change();
-  }),cols(el('div',{},dimension('X · mm','x'),dimension('Y · mm','y')),el('div',{},dimension('Width · mm','w'),dimension('Height · mm','h'))),
-  row(btn('Send back',()=>{page.frames.splice(page.frames.indexOf(f),1);page.frames.unshift(f);change();}),btn('Bring front',()=>{page.frames.splice(page.frames.indexOf(f),1);page.frames.push(f);change();}),btn('Delete frame',()=>{if(confirm('Delete '+f.name+'?')){page.frames.splice(page.frames.indexOf(f),1);selected=null;cellSelection=null;change();}},{class:'danger'}))));
+	const name = input('Name', f.name, value => {
+		const clean = value.trim();
+		if (!clean) return status('Name cannot be blank.', true);
+		if (f.type === 'table' && tableFrames(project).some(t => t !== f && t.name.toLowerCase() === clean.toLowerCase())) {
+			return status('Use a unique table name.', true);
+		}
+		f.name = clean;
+		change();
+	});
+	const dimensions = cols(
+		el('div', {}, dimension('X · mm', 'x'), dimension('Y · mm', 'y')),
+		el('div', {}, dimension('Width · mm', 'w'), dimension('Height · mm', 'h'))
+	);
+	const actions = row(
+		btn('Send back', () => {
+			page.frames.splice(page.frames.indexOf(f), 1);
+			page.frames.unshift(f);
+			change();
+		}),
+		btn('Bring front', () => {
+			page.frames.splice(page.frames.indexOf(f), 1);
+			page.frames.push(f);
+			change();
+		}),
+		btn('Delete frame', () => {
+			if (!confirm('Delete ' + f.name + '?')) return;
+			page.frames.splice(page.frames.indexOf(f), 1);
+			setSelection(page, []);
+			change();
+		}, { class: 'danger' })
+	);
+	target.append(group(types[f.type], name, dimensions, actions));
 	if (f.type === 'text') target.append(textAppearance(f));
 	if (f.type !== 'girocode') target.append(fontControls(f));
   if(f.type==='text'){
@@ -1536,6 +1789,15 @@ async function exportXml(){
 	}
 }
 
+for (const toggle of document.querySelectorAll('.panel-title button[aria-controls]')) {
+	const panel = document.getElementById(toggle.getAttribute('aria-controls'));
+	toggle.addEventListener('click', () => {
+		panel.hidden = !panel.hidden;
+		toggle.setAttribute('aria-expanded', String(!panel.hidden));
+		if (!panel.hidden && panel.id === 'pages') showCurrentPageIcon();
+	});
+}
+
 $('#project-name').addEventListener('change',e=>{project.name=e.target.value.trim()||'Untitled invoice';change();});
 $('#select').addEventListener('click',()=>select(page,null,null,true));
 for(const [id,type] of Object.entries({'add-text':'text','add-table':'table','add-qr':'girocode','add-signature':'signature'}))$('#'+id).addEventListener('click',()=>newFrame(type));
@@ -1641,17 +1903,19 @@ document.addEventListener('keydown', (event) => {
 		undoGeometry();
 		return;
 	}
-	if (!selected || editing || target.closest('button')) return;
+	if (!selection.length || editing || target.closest('button')) return;
 	const step = event.shiftKey ? 10 : 1;
 	const moves = {
-		ArrowLeft: { x: selected.x - step },
-		ArrowRight: { x: selected.x + step },
-		ArrowUp: { y: selected.y - step },
-		ArrowDown: { y: selected.y + step }
+		ArrowLeft: [-step, 0],
+		ArrowRight: [step, 0],
+		ArrowUp: [0, -step],
+		ArrowDown: [0, step]
 	};
 	if (!moves[key]) return;
 	event.preventDefault();
-	updateGeometry(selected, moves[key]);
+	const before = geometrySnapshot(selection);
+	moveFrames(page, before, ...moves[key]);
+	saveGeometry(page, before);
 });
 draw();
 initialLayout.observe($('#artboards'));

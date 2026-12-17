@@ -2,6 +2,19 @@
 
 ## 2026-12-16
 
+- Click Pages, Layers or Properties to collapse or reopen its content.
+  Numbered page icons wrap and scroll within a third of the window height.
+- Drag a layer or a frame’s blue label onto a page icon to move it there.
+  Drag a blue label directly onto another visible page to choose where it
+  lands. Group moves preserve spacing and can be undone in one step.
+- Empty pages now delete without confirmation. Pages with frames still
+  ask first.
+- Shift-click frames on the same page or in Layers to move them together
+  and align their edges or centers in Properties. Select three or more to
+  distribute their centers evenly. Undo restores the whole selection.
+- Pages, Layers and Properties now have shorter, tab-style headers. The
+  editor follows system light and dark mode, with shared palette and
+  corner settings in `studio.css`. Invoice colors stay the same.
 - Press **W** outside a text field to enter or exit preview.
 - Drag the six dots beside a table row to reorder it. Formulas, formatting
   and references follow the row. The editor cancels moves that would

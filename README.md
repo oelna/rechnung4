@@ -70,6 +70,32 @@ for that deployment. Local copies show `local` and need no build step.
   right. Tab and Shift+Tab follow X → Y → width → height, skipping steppers.
   Drag a layer above or below another in **Layers** to change its stacking
   order. The top layer is in front; the bottom layer is behind.
+- **Shift-click** frames on one page or their names in **Layers** to add
+  or remove them from the selection. Drag any selected blue label or use
+  the arrow keys to move them together. Click blank paper to clear the
+  selection.
+- Click the **Pages**, **Layers** or **Properties** title to collapse
+  or reopen that panel. The numbered page icons wrap and scroll within
+  a third of the window height.
+- To move a frame or selection to another page, drag a layer or a blue
+  frame label onto the destination icon in **Pages**. The frames keep
+  their positions unless they need to shift to fit. For precise placement,
+  drag a blue label directly onto another visible page and use the dashed
+  outlines to position the frames. **Esc** cancels a drag. **⌘Z** or
+  **Ctrl+Z** restores the original page, positions and layer order.
+  A selection too large for the destination stays on its original page.
+- Select a page icon and choose **Delete page** in Properties. Empty
+  pages disappear immediately. Pages with frames require confirmation,
+  and every document keeps at least one page.
+- In **Properties**, align the selected frames to the edges or center of
+  their combined bounds. With at least three frames, use **Distribute
+  centers** to space their centers evenly along either axis. The first
+  and last centers stay fixed. If a frame would fall outside the page,
+  the editor leaves the layout unchanged. **⌘Z** or **Ctrl+Z** undoes
+  the entire operation.
+- The editor follows the system light or dark appearance. Edit the
+  palettes, `--radius` and `--corner-shape` at the top of `studio.css`.
+  The invoice keeps its own colors in both modes.
 - Select a text frame and open **Properties → Appearance**. Use the color
   pickers or enter `#RRGGBB` values for the text and background. Clear the
   text to make a solid color block, or check **Transparent background** to
@@ -249,6 +275,10 @@ Run `tests/browser-editing.cjs` to check editor focus, undo, cell navigation
 and coordinate tooltips.
 Run `tests/browser-rows.cjs` to check the preview shortcut, row handles,
 dragging, keyboard moves and print visibility.
+Run `tests/browser-selection.cjs` to check multi-selection, alignment,
+distribution, group movement, undo and both editor themes.
+Run `tests/browser-pages.cjs` to check panel collapse, page icons, moving
+frames across pages, preserved formulas, undo and page deletion.
 Run `tests/browser-text-style.cjs` to check text colors, padding and empty
 color blocks across reload, preview and print.
 Run `tests/browser-payload.cjs` to check live previews, mapped totals,

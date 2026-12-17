@@ -23,7 +23,34 @@
     </symbol>
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 8V3h10v5M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></symbol>
     <symbol id="i-preview" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
-  </defs></svg>
+		<symbol id="i-align-left" viewBox="0 0 24 24">
+			<path d="M3 2v20"/>
+			<path d="M6 5h15v5H6zM6 14h10v5H6z" fill="currentColor" stroke="none"/>
+		</symbol>
+		<symbol id="i-align-center-x" viewBox="0 0 24 24">
+			<path d="M12 2v20"/>
+			<path d="M2 5h20v5H2zM6 14h12v5H6z" fill="currentColor" stroke="none"/>
+		</symbol>
+		<symbol id="i-align-right" viewBox="0 0 24 24">
+			<use href="#i-align-left" transform="translate(24 0) scale(-1 1)"/>
+		</symbol>
+		<symbol id="i-align-top" viewBox="0 0 24 24">
+			<use href="#i-align-left" transform="rotate(90 12 12)"/>
+		</symbol>
+		<symbol id="i-align-center-y" viewBox="0 0 24 24">
+			<use href="#i-align-center-x" transform="rotate(90 12 12)"/>
+		</symbol>
+		<symbol id="i-align-bottom" viewBox="0 0 24 24">
+			<use href="#i-align-left" transform="rotate(-90 12 12)"/>
+		</symbol>
+		<symbol id="i-distribute-x" viewBox="0 0 24 24">
+			<path d="M3 2v20M12 2v20M21 2v20"/>
+			<path d="M1 5h4v14H1zM9 8h6v8H9zM19 5h4v14h-4z" fill="currentColor" stroke="none"/>
+		</symbol>
+		<symbol id="i-distribute-y" viewBox="0 0 24 24">
+			<use href="#i-distribute-x" transform="rotate(90 12 12)"/>
+		</symbol>
+	</defs></svg>
   <header class="topbar">
 		<nav aria-label="Project actions">
 			<button id="library-open" type="button">Projects</button>
@@ -62,17 +89,39 @@
       <button id="add-qr" type="button" title="Add Girocode frame" aria-label="Add Girocode frame"><svg><use href="#i-qr"/></svg></button>
       <button id="add-signature" type="button" title="Add signature frame" aria-label="Add signature frame"><svg><use href="#i-sign"/></svg></button>
     </aside>
-    <aside class="left-panel" aria-label="Document structure">
-      <section><header><h2>Pages</h2><button id="add-page" class="icon" title="Add page" aria-label="Add page" type="button"><svg><use href="#i-plus"/></svg></button></header><div id="pages"></div></section>
-      <section class="layers-section"><header><h2>Layers</h2><small>THIS PAGE</small></header><div id="layers"></div></section>
-    </aside>
+		<aside class="left-panel" aria-label="Document structure">
+			<section class="pages-section">
+				<header class="panel-title">
+					<h2>
+						<button type="button" aria-expanded="true" aria-controls="pages">Pages</button>
+					</h2>
+					<button id="add-page" class="icon" title="Add page" aria-label="Add page" type="button">
+						<svg><use href="#i-plus"/></svg>
+					</button>
+				</header>
+				<div id="pages"></div>
+			</section>
+			<section class="layers-section">
+				<header class="panel-title">
+					<h2>
+						<button type="button" aria-expanded="true" aria-controls="layers">Layers</button>
+					</h2>
+				</header>
+				<div id="layers"></div>
+			</section>
+		</aside>
     <section class="stage" aria-label="Document canvas">
       <div id="viewport" tabindex="-1"><div id="artboards"></div></div>
     </section>
-    <aside class="inspector" aria-label="Properties">
-      <header><h2>Properties</h2><small>INSPECTOR</small></header>
-      <div id="properties"></div>
-    </aside>
+		<aside class="inspector" aria-label="Properties">
+			<header class="panel-title">
+				<h2>
+					<button type="button" aria-expanded="true" aria-controls="properties">Properties</button>
+				</h2>
+				<span id="selection-count" role="status"></span>
+			</header>
+			<div id="properties"></div>
+		</aside>
   </main>
 	<footer class="statusbar">
 		<button id="settings-open" class="icon" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" aria-controls="settings-dialog">
