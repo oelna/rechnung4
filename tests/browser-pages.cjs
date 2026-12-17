@@ -36,7 +36,7 @@ const { chromium } = require('playwright');
 		}, { project, key });
 		await page.goto(process.env.STUDIO_URL || 'http://127.0.0.1:4173/');
 		const button = name => page.getByRole('button', { name, exact: true });
-		const layer = name => button('Select layer ' + name);
+		const item = name => button('Select page item ' + name);
 		const icon = n => button('Select page ' + n);
 		const sheet = n => page.locator('.sheet').nth(n - 1);
 		const frame = name => page.locator('.frame[data-frame="' + first.frames.find(f => f.name === name).id + '"]');
@@ -45,8 +45,8 @@ const { chromium } = require('playwright');
 		const undo = () => page.keyboard.press('Meta+z');
 		const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key))[0], key);
 
-		for (const title of ['Pages', 'Layers', 'Properties']) {
-			const content = page.locator('#' + title.toLowerCase());
+		for (const title of ['Pages', 'Page Items', 'Properties', 'Page size', 'Canvas']) {
+			const content = page.locator('#' + await button(title).getAttribute('aria-controls'));
 			await button(title).click();
 			assert.ok(await content.isHidden());
 			assert.equal(await button(title).getAttribute('aria-expanded'), 'false');
@@ -54,13 +54,29 @@ const { chromium } = require('playwright');
 			assert.ok(await content.isVisible());
 		}
 		await button('Properties').click();
-		await layer('Heading').click();
+		await item('Heading').click();
 		assert.ok(await page.locator('#properties').isHidden());
 		await button('Properties').click();
 		assert.equal(await page.inputValue('#frame-text-entry'), 'Page {{pages.current}}');
 
-		await layer('Work').click({ modifiers: ['Shift'] });
-		await layer('Heading').dragTo(icon(2));
+		// A pending property edit must commit without losing the click to a redraw.
+		const x = page.getByLabel('X · mm', { exact: true });
+		await x.fill('21');
+		await button('Font').click();
+		assert.equal(await button('Font').getAttribute('aria-expanded'), 'false');
+		assert.equal(await x.inputValue(), '21');
+		await undo();
+		assert.equal(await x.inputValue(), '20');
+		await button('Page Items').click();
+		await page.reload();
+		assert.equal(await button('Page Items').getAttribute('aria-expanded'), 'false');
+		await button('Page Items').click();
+		await item('Heading').click();
+		assert.equal(await button('Font').getAttribute('aria-expanded'), 'false');
+		assert.ok(await page.locator('#font-family').isHidden());
+		await button('Font').click();
+		await item('Work').click({ modifiers: ['Shift'] });
+		await item('Heading').dragTo(icon(2));
 		assert.deepEqual(await order(1), [total.id]);
 		assert.deepEqual(await order(2), [second.frames[0].id, start[0], data.id]);
 		assert.equal(await sheet(2).locator('.frame.selected').count(), 2);
@@ -71,12 +87,23 @@ const { chromium } = require('playwright');
 		assert.deepEqual(await order(1), start);
 		assert.deepEqual(await order(2), [second.frames[0].id]);
 
-		await layer('Heading').click();
+		await item('Heading').click();
 		const handle = frame('Heading').locator('.move');
 		await handle.dragTo(icon(2));
 		assert.equal(await sheet(2).locator('.frame.selected').count(), 1);
 		assert.equal(await frame('Heading').evaluate(node => node.style.left), '20mm');
 		await undo();
+
+		assert.deepEqual(await page.locator('.sheet-title').allTextContents(), ['PAGE 1', 'PAGE 2', 'PAGE 3']);
+		await icon(1).dragTo(icon(3));
+		assert.deepEqual((await saved()).pages.map(p => p.id), [second.id, third.id, first.id]);
+		assert.equal(await icon(3).getAttribute('aria-current'), 'true');
+		assert.ok(await sheet(3).locator('.frame.selected .frame-text').isVisible());
+		assert.equal(await frame('Heading').locator('.frame-text').innerText(), 'Page 3');
+		assert.equal(await frame('Total').locator('td').innerText(), '480');
+		await undo();
+		assert.deepEqual((await saved()).pages.map(p => p.id), [first.id, second.id, third.id]);
+		assert.equal(await frame('Heading').locator('.frame-text').innerText(), 'Page 1');
 
 		const dragToSheet = async cancel => {
 			const source = await handle.boundingBox();
@@ -120,11 +147,16 @@ const { chromium } = require('playwright');
 		const b = await icon(2).boundingBox();
 		assert.ok(b.x > a.x && b.y === a.y);
 		assert.ok((await icon(10).boundingBox()).y > a.y);
+		await icon(10).dragTo(icon(1));
+		await page.reload();
+		assert.equal(await page.locator('.slot').first().getAttribute('id'), 'slot-' + project.pages[9].id);
+		await icon(1).dragTo(icon(10), { targetPosition: { x: 4, y: 12 } });
+		assert.equal((await saved()).pages[8].id, project.pages[9].id);
 		await page.click('#add-page');
 		assert.ok(await page.locator('#pages').evaluate(node => node.scrollTop > 0));
 		assert.equal(await icon(46).getAttribute('aria-current'), 'true');
 		assert.deepEqual(errors, []);
-		console.log('Panel toggles, wrapped page icons, page transfers, undo, references and page deletion passed.');
+		console.log('Panel persistence, wrapped page sorting, page transfers, undo, references and page deletion passed.');
 	} finally {
 		await browser.close();
 	}

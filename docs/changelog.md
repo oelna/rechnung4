@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-17
+
+- Drag numbered icons in Pages to reorder pages. Page numbers update
+  automatically, and Undo restores the previous order.
+- Layers is now called Page Items. Click a panel or Properties section
+  title to collapse or reopen it. Your browser remembers each choice.
+- Tab titles highlight on hover and no longer show chevrons. Canvas page
+  labels are dimmer and start at PAGE 1.
+
 ## 2026-12-16
 
 - Click Pages, Layers or Properties to collapse or reopen its content.

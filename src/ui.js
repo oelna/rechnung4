@@ -37,7 +37,57 @@ const el=(tag,attrs={},...children)=>{
 };
 const icon=name=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),u=document.createElementNS(s.namespaceURI,'use');s.setAttribute('aria-hidden','true');u.setAttribute('href','#i-'+name);s.append(u);return s;};
 const btn=(text,action,attrs={})=>el('button',{type:'button',onclick:action,...attrs},text);
-const group=(title,...children)=>el('section',{class:'property-group'},el('h3',{},title),...children);
+const panelStorageKey = 'invoice-studio:collapsed-panels:v1';
+const collapsedPanels = new Set();
+try {
+	const saved = JSON.parse(localStorage.getItem(panelStorageKey));
+	if (Array.isArray(saved)) {
+		for (const id of saved) {
+			if (typeof id === 'string') collapsedPanels.add(id);
+		}
+	}
+} catch {
+	// All panels start open if preferences are unavailable.
+}
+
+function setupPanel(toggle, content) {
+	const id = content.id;
+	content.hidden = collapsedPanels.has(id);
+	toggle.setAttribute('aria-controls', id);
+	toggle.setAttribute('aria-expanded', String(!content.hidden));
+	// Committing a field can rebuild the inspector between pointerdown and click.
+	// Keep the target alive until the click, then use the updated controls.
+	toggle.addEventListener('pointerdown', event => {
+		if ($('#properties :is(input, select, textarea):focus')) event.preventDefault();
+	});
+	toggle.addEventListener('click', () => {
+		if ($('#properties :is(input, select, textarea):focus') && !finishPropertyEdit()) return;
+		const panel = document.getElementById(id);
+		const button = $('.panel-title button[aria-controls="' + id + '"]');
+		if (!panel || !button) return;
+		panel.hidden = !panel.hidden;
+		button.setAttribute('aria-expanded', String(!panel.hidden));
+		button.focus({ preventScroll: true });
+		if (panel.hidden) collapsedPanels.add(id);
+		else collapsedPanels.delete(id);
+		if (!panel.hidden && id === 'pages') showCurrentPageIcon();
+		try {
+			localStorage.setItem(panelStorageKey, JSON.stringify([...collapsedPanels]));
+		} catch {
+			status('Panel preferences are only available until you reload.', true);
+		}
+	});
+}
+
+function group(title, ...children) {
+	// Omit the row number so all “Row N dividers” panels share one preference.
+	const id = 'property-' + title.toLowerCase().replace(/[^a-z]+/g, '-');
+	const content = el('div', { id, class: 'property-content' }, ...children);
+	const toggle = el('button', { type: 'button' }, title);
+	setupPanel(toggle, content);
+	const header = el('header', { class: 'panel-title' }, el('h3', {}, toggle));
+	return el('section', { class: 'property-group' }, header, content);
+}
 const row=(...children)=>el('div',{class:'btn-row'},...children);
 const cols=(...children)=>el('div',{class:'cols'},...children);
 const ctrl=(label,input)=>el('label',{class:'field'},label,input);
@@ -164,12 +214,12 @@ function persist(msg='Saved in this browser'){
 }
 function change(msg){if(project.signature)signatureStatus='';persist(msg);draw();if(project.signature)checkSignature();}
 
-// Keep geometry history separate from the native undo stacks of text fields.
-const geometryHistory = [];
+// Keep layout history separate from the native undo stacks of text fields.
+const layoutHistory = [];
 
-function rememberGeometry(entry) {
-	geometryHistory.push(entry);
-	if (geometryHistory.length > 100) geometryHistory.shift();
+function rememberLayout(entry) {
+	layoutHistory.push(entry);
+	if (layoutHistory.length > 100) layoutHistory.shift();
 }
 
 function saveGeometry(p, before, message = 'Frame geometry saved') {
@@ -181,7 +231,7 @@ function saveGeometry(p, before, message = 'Frame geometry saved') {
 		drawProperties();
 		return;
 	}
-	rememberGeometry({ page: p, before });
+	rememberLayout({ page: p, before });
 	change(message);
 }
 
@@ -194,7 +244,7 @@ function moveToPage(source, before, { destination, dx, dy }) {
 		status(error.message, true);
 		return;
 	}
-	rememberGeometry({ page: source, before, destination, indices });
+	rememberLayout({ page: source, before, destination, indices });
 	setSelection(destination, [...indices.keys()]);
 	const label = before.size === 1 ? 'frame' : before.size + ' frames';
 	change('Moved ' + label + ' to page ' + (project.pages.indexOf(destination) + 1));
@@ -207,17 +257,27 @@ function updateGeometry(frame, patch) {
 	saveGeometry(page, before);
 }
 
-function undoGeometry() {
-	while (geometryHistory.length) {
-		const entry = geometryHistory.pop();
+function undoLayout() {
+	while (layoutHistory.length) {
+		const entry = layoutHistory.pop();
 		if (!project.pages.includes(entry.page)) continue;
+		if (entry.pageOrder) {
+			// Pages may have been added or deleted since the reorder.
+			const current = new Map(project.pages.map(p => [p.id, p]));
+			const previous = entry.pageOrder.map(id => current.get(id)).filter(Boolean);
+			const added = project.pages.filter(p => !entry.pageOrder.includes(p.id));
+			project.pages = [...previous, ...added];
+			change('Restored page order');
+			revealPage();
+			return;
+		}
 		const current = entry.destination ?? entry.page;
 		if (!project.pages.includes(current)) continue;
 		const frames = [...entry.before.keys()].filter(frame => current.frames.includes(frame));
 		if (!frames.length) continue;
 		if (entry.destination) {
 			if (entry.page.frames.length + frames.length > maxFramesPerPage) {
-				geometryHistory.push(entry);
+				layoutHistory.push(entry);
 				return status('Cannot undo this move. The original page is full.', true);
 			}
 			current.frames = current.frames.filter(frame => !entry.before.has(frame));
@@ -252,7 +312,11 @@ function select(p, frame = null, cell = null, keepScroll = false) {
 	if (keepScroll && p === page && !frame && !selection.length) return;
 	setSelection(p, frame ? [frame] : [], cell);
 	draw();
-	if (!keepScroll) document.getElementById('slot-' + p.id)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+	if (!keepScroll) revealPage();
+}
+
+function revealPage() {
+	document.getElementById('slot-' + page.id)?.scrollIntoView({ block: 'nearest', inline: 'center' });
 }
 
 function finishPropertyEdit() {
@@ -273,11 +337,11 @@ function toggleFrame(p, frame) {
 
 function prepareSelection(event) {
 	// Keep the target in place until the click. Blurring an edited cell
-	// triggers a save which rebuilds both the canvas and the layer list.
+	// triggers a save which rebuilds both the canvas and the page item list.
 	if (event.shiftKey) event.preventDefault();
 }
 function pickProject(p){
-	geometryHistory.length = 0;
+	layoutHistory.length = 0;
 	project = p;
 	setSelection(p.pages[0], []);
 	signatureStatus = '';
@@ -311,38 +375,73 @@ function draw(){
   $('#format-caption').textContent=fit+'  ·  '+page.width+' × '+page.height+' mm';
   drawStructure();drawProperties();drawCanvas();
 }
-let layerDrag = null;
+let structureDrag = null;
 
-function clearLayerDrag() {
-	layerDrag = null;
+function clearStructureDrag() {
+	structureDrag = null;
 	for (const button of document.querySelectorAll('#layers button, #pages button')) {
 		button.classList.remove('dragging', 'page-drop');
 		delete button.dataset.drop;
 	}
 }
 
+function reorderPage(moved, to) {
+	const from = project.pages.indexOf(moved);
+	if (from === to || from < 0 || !project.pages[to]) return;
+	rememberLayout({ page: moved, pageOrder: project.pages.map(p => p.id) });
+	project.pages.splice(from, 1);
+	project.pages.splice(to, 0, moved);
+	change('Moved page ' + (from + 1) + ' to ' + (to + 1));
+	revealPage();
+}
+
 function pageButton(p, index) {
 	const number = String(index + 1);
+	function dropSide(event) {
+		const bounds = button.getBoundingClientRect();
+		const offset = event.clientX - (bounds.left + bounds.width / 2);
+		// Dropping directly on a number moves the dragged page into that slot.
+		if (Math.abs(offset) < 2) return project.pages.indexOf(structureDrag.page) < index ? 'after' : 'before';
+		return offset < 0 ? 'before' : 'after';
+	}
+
 	const button = btn(el('span', { class: 'thumb' }, number), () => select(p), {
 		'aria-current': p === page,
 		'aria-label': 'Select page ' + number,
 		'data-page-index': index,
-		title: 'Page ' + number + ' · Drop a layer here to move it to this page',
+		draggable: project.pages.length > 1,
+		title: 'Page ' + number + ' · Drag to reorder pages or drop a page item here to move it',
+		ondragstart(event) {
+			structureDrag = { page: p };
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', p.id);
+			button.classList.add('dragging');
+		},
+		ondragend: clearStructureDrag,
 		ondragover(event) {
-			if (!layerDrag || layerDrag.page === p) return;
+			if (!structureDrag || structureDrag.page === p) return;
 			event.preventDefault();
 			event.dataTransfer.dropEffect = 'move';
-			button.classList.add('page-drop');
+			if (structureDrag.frames) button.classList.add('page-drop');
+			else button.dataset.drop = dropSide(event);
 		},
 		ondragleave() {
 			button.classList.remove('page-drop');
+			delete button.dataset.drop;
 		},
 		ondrop(event) {
-			if (!layerDrag || layerDrag.page === p) return;
+			if (!structureDrag || structureDrag.page === p) return;
 			event.preventDefault();
-			const { page: source, frames } = layerDrag;
-			clearLayerDrag();
-			moveToPage(source, geometrySnapshot(frames), { destination: p });
+			const { page: source, frames } = structureDrag;
+			const after = dropSide(event) === 'after';
+			clearStructureDrag();
+			if (frames) {
+				moveToPage(source, geometrySnapshot(frames), { destination: p });
+				return;
+			}
+			const gap = index + (after ? 1 : 0);
+			const from = project.pages.indexOf(source);
+			reorderPage(source, from < gap ? gap - 1 : gap);
 		}
 	});
 	return button;
@@ -354,14 +453,14 @@ function layerButton(layerPage, frame) {
 		else select(layerPage, frame);
 	}, {
 		'aria-pressed': selection.includes(frame),
-		'aria-label': 'Select layer ' + frame.name,
+		'aria-label': 'Select page item ' + frame.name,
 		onpointerdown: prepareSelection,
 		draggable: true,
 		'data-layer': frame.id,
 		title: 'Drag to reorder or drop onto a page icon to move. Shift-click to change the selection.',
 		ondragstart(event) {
 			const frames = selection.includes(frame) ? selection : [frame];
-			layerDrag = { page: layerPage, frames };
+			structureDrag = { page: layerPage, frames };
 			event.dataTransfer.effectAllowed = 'move';
 			event.dataTransfer.setData('text/plain', frame.id);
 			for (const item of frames) {
@@ -369,7 +468,7 @@ function layerButton(layerPage, frame) {
 			}
 		},
 		ondragover(event) {
-			if (layerDrag?.page !== layerPage || layerDrag.frames.includes(frame)) return;
+			if (!structureDrag?.frames || structureDrag.page !== layerPage || structureDrag.frames.includes(frame)) return;
 			event.preventDefault();
 			event.dataTransfer.dropEffect = 'move';
 			for (const node of document.querySelectorAll('#layers [data-drop]')) delete node.dataset.drop;
@@ -379,11 +478,11 @@ function layerButton(layerPage, frame) {
 		ondragleave() {
 			delete button.dataset.drop;
 		},
-		ondragend: clearLayerDrag,
+		ondragend: clearStructureDrag,
 		ondrop(event) {
-			if (layerDrag?.page !== layerPage || layerDrag.frames.includes(frame)) return;
+			if (!structureDrag?.frames || structureDrag.page !== layerPage || structureDrag.frames.includes(frame)) return;
 			event.preventDefault();
-			const { frames } = layerDrag;
+			const { frames } = structureDrag;
 			const bounds = button.getBoundingClientRect();
 			const after = event.clientY >= bounds.y + bounds.height / 2;
 			// The panel displays the topmost frame first.
@@ -392,8 +491,8 @@ function layerButton(layerPage, frame) {
 			const remaining = ordered.filter(item => !frames.includes(item));
 			remaining.splice(remaining.indexOf(frame) + (after ? 1 : 0), 0, ...moved);
 			layerPage.frames = remaining.reverse();
-			clearLayerDrag();
-			change('Layer order saved');
+			clearStructureDrag();
+			change('Page item order saved');
 			$('#layers [data-layer="' + CSS.escape(moved[0].id) + '"]')?.focus({ preventScroll: true });
 		}
 	});
@@ -816,7 +915,7 @@ function drawCanvas() {
 			});
 			sheet.append(frame);
 		}
-		const title = el('span', {class: 'sheet-title'}, 'PAGE ' + String(i + 1).padStart(2, '0'));
+		const title = el('span', { class: 'sheet-title' }, 'PAGE ' + (i + 1));
 		slot.append(title, guides, sheet);
 		return slot;
 	}));
@@ -1080,7 +1179,7 @@ function deletePage() {
 	project.pages.splice(index, 1);
 	setSelection(project.pages[index] ?? project.pages.at(-1), []);
 	change('Deleted page ' + (index + 1));
-	document.getElementById('slot-' + page.id).scrollIntoView({ block: 'nearest', inline: 'center' });
+	revealPage();
 }
 
 function drawProperties() {
@@ -1101,7 +1200,7 @@ function drawProperties() {
 			)
 		);
 		target.append(paper, group('Canvas',
-			el('p', {}, 'Shift-click frames on the page or in Layers to align or distribute them.'),
+			el('p', {}, 'Shift-click frames on the page or in Page Items to align or distribute them.'),
 			el('p', {}, 'Grid ' + settings.gridSize + ' mm · Snap ' + settings.snapSize + ' mm'),
 			el('p', {}, 'Arrow keys move the selection by 1 mm. Hold Shift to move by 10 mm.')
 		));
@@ -1790,12 +1889,7 @@ async function exportXml(){
 }
 
 for (const toggle of document.querySelectorAll('.panel-title button[aria-controls]')) {
-	const panel = document.getElementById(toggle.getAttribute('aria-controls'));
-	toggle.addEventListener('click', () => {
-		panel.hidden = !panel.hidden;
-		toggle.setAttribute('aria-expanded', String(!panel.hidden));
-		if (!panel.hidden && panel.id === 'pages') showCurrentPageIcon();
-	});
+	setupPanel(toggle, document.getElementById(toggle.getAttribute('aria-controls')));
 }
 
 $('#project-name').addEventListener('change',e=>{project.name=e.target.value.trim()||'Untitled invoice';change();});
@@ -1898,9 +1992,9 @@ document.addEventListener('keydown', (event) => {
 	if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && key.toLowerCase() === 'z') {
 		// A stepper refocuses its new input after saving a dimension.
 		const committed = target.dataset.geometry && target.value === String(selected?.[target.dataset.geometry]);
-		if (!geometryHistory.length || (editing && !committed)) return;
+		if (!layoutHistory.length || (editing && !committed)) return;
 		event.preventDefault();
-		undoGeometry();
+		undoLayout();
 		return;
 	}
 	if (!selection.length || editing || target.closest('button')) return;

@@ -5,6 +5,7 @@
 	--panel: #eff0f2;
 	--well: #ffffff;
 	--fg: #26282c;
+	--title-highlight: black;
 	--accent: #145faf;
 	--danger: #ac243a;
 	--success: #147145;
@@ -17,6 +18,7 @@
 		--panel: #393a3e;
 		--well: #242529;
 		--fg: #f2f3f5;
+		--title-highlight: white;
 		--accent: #9dcaff;
 		--danger: #ff9aa7;
 		--success: #79daaa;
@@ -35,6 +37,8 @@
 	--on-accent: var(--well);
 	--accent-hover: color-mix(in srgb, var(--accent) 80%, var(--fg));
 	--stage: color-mix(in srgb, var(--panel) 72%, black);
+	--panel-title: color-mix(in srgb, var(--title-highlight) 88%, var(--panel));
+	--page-label: color-mix(in srgb, var(--fg) 68%, var(--stage));
 	--shadow: color-mix(in srgb, black 26%, transparent);
 	--radius: 4px;
 	--corner-shape: superellipse(1.6);
@@ -333,49 +337,33 @@ small,
 	border-bottom: 1px solid var(--edge);
 }
 
-.panel-title h2 {
+.panel-title :is(h2, h3) {
 	align-self: stretch;
 	display: flex;
+	margin: 0;
 	border-right: 1px solid var(--edge);
 	font-size: 12px;
+	font-weight: 650;
 }
 
-.panel-title h2 button {
+.panel-title button[aria-expanded] {
 	display: flex;
 	align-items: center;
-	gap: 8px;
 	padding: 0 12px;
 	border: none;
 	border-radius: 0;
 	background: transparent;
-	color: var(--muted);
+	color: var(--panel-title);
 	outline-offset: -3px;
 }
 
-.panel-title h2:has([aria-expanded=true]) {
+.panel-title :is(h2, h3):has([aria-expanded=true]) {
 	margin-bottom: -1px;
 	background: var(--panel);
 }
 
-.panel-title h2 button[aria-expanded=true] {
-	color: var(--fg);
-}
-
-.panel-title h2 button::before {
-	content: "";
-	width: 6px;
-	height: 6px;
-	border-right: 1.5px solid var(--muted);
-	border-bottom: 1.5px solid var(--muted);
-	transform: rotate(-45deg);
-}
-
-.panel-title h2 button[aria-expanded=true]::before {
-	transform: translateY(-1px) rotate(45deg);
-}
-
-.panel-title h2 button:hover::before {
-	border-color: var(--accent);
+.panel-title button[aria-expanded]:is(:hover, :focus-visible) {
+	color: var(--title-highlight);
 }
 
 #selection-count {
@@ -492,24 +480,51 @@ h2 {
 	min-height: 27px
 }
 
+#pages button[draggable=true],
 #layers button[draggable=true] {
 	position: relative;
 	cursor: grab
 }
 
+/* Include the insertion line in the target when dropping between thumbnails. */
+#pages button[draggable=true]::before {
+	content: "";
+	position: absolute;
+	inset: 0 -4px;
+}
+
+#pages button.dragging,
 #layers button.dragging {
 	opacity: .45;
 	cursor: grabbing
 }
 
+#pages button[data-drop]::after,
 #layers button[data-drop]::after {
 	content: "";
 	position: absolute;
+	background: var(--accent);
+	pointer-events: none;
+}
+
+#pages button[data-drop]::after {
+	top: 0;
+	bottom: 0;
+	width: 2px;
+}
+
+#pages button[data-drop=before]::after {
+	left: -4px;
+}
+
+#pages button[data-drop=after]::after {
+	right: -4px;
+}
+
+#layers button[data-drop]::after {
 	left: 0;
 	right: 0;
 	height: 2px;
-	background: var(--accent);
-	pointer-events: none
 }
 
 #layers button[data-drop=before]::after {
@@ -612,7 +627,7 @@ h2 {
 	position: absolute;
 	bottom: calc(100% + 3px);
 	left: 0;
-	color: var(--fg);
+	color: var(--page-label);
 	font: 10px system-ui;
 }
 
@@ -847,6 +862,7 @@ h2 {
 
 .inspector {
 	overflow: auto;
+	scroll-padding-top: 30px;
 	border-left: 1px solid var(--edge)
 }
 
@@ -857,22 +873,18 @@ h2 {
 }
 
 #properties {
-	padding: 3px 11px 20px;
+	padding-bottom: 20px;
 }
 
-.property-group {
-	padding: 9px 0 11px;
-	border-bottom: 1px solid var(--border);
+.property-group .panel-title {
+	border-top: 1px solid var(--edge);
 }
 
-.property-group>h3 {
-	margin: 0 0 8px;
-	font-size: 11px;
-	font-weight: 700;
-	color: var(--fg)
+.property-content {
+	padding: 4px 11px 6px;
 }
 
-.property-group>p,
+.property-content>p,
 dialog p {
 	margin: 6px 0;
 	color: var(--muted);
@@ -1047,7 +1059,7 @@ dialog a {
 	gap: 4px;
 }
 
-.alignment-tools button {
+.alignment-tools .btn-row button {
 	display: flex;
 	align-items: center;
 	justify-content: center;
@@ -1057,12 +1069,12 @@ dialog a {
 	height: 31px;
 }
 
-.alignment-tools button:hover:enabled {
+.alignment-tools .btn-row button:hover:enabled {
 	border-color: var(--selected-border);
 	background: var(--selected);
 }
 
-.alignment-tools button:nth-child(3) {
+.alignment-tools .btn-row button:nth-child(3) {
 	margin-right: 5px;
 }
 
