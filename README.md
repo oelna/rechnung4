@@ -201,8 +201,9 @@ for that deployment. Local copies show `local` and need no build step.
   and grid setting. The top bar stays available for printing.
 - **Export → Print** opens the browser print dialog directly. **Print / PDF**
   checks for clipped frames and missing verification blocks first.
-  Both hide the editor controls. The suggested PDF filename uses the
-  invoice number and recipient name. Set browser print scale to 100%, disable
+  Both hide the editor controls. The tab title supplies the suggested PDF
+  filename using the invoice number (or project name) and recipient.
+  The browser controls the final name. Set browser print scale to 100%, disable
   headers and footers, and choose the matching paper size for accurate
   dimensions. Safari scales a page down if the printable area is smaller,
   keeping the footer on the same sheet. Browser/printer support for mixed media

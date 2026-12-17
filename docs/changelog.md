@@ -2,6 +2,9 @@
 
 ## 2026-12-17
 
+- The browser tab now shows the invoice number and recipient so Save as
+  PDF can suggest that name throughout printing. If the invoice number
+  is blank, the project name takes its place.
 - Safari now scales each invoice page down to fit a smaller printable
   area, keeping the footer on the same sheet and preserving intentional
   blank pages.

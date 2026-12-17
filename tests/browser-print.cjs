@@ -15,7 +15,8 @@ const { chromium } = require('playwright');
 		await page.goto(process.env.STUDIO_URL || 'http://127.0.0.1:4173/');
 		const viewport = page.locator('#viewport');
 		const position = () => viewport.evaluate(view => [view.scrollLeft, view.scrollTop]);
-		const title = await page.title();
+		const title = 'INV-2026-001 - Nordlicht Design';
+		assert.equal(await page.title(), title);
 
 		// Chromium normally retains the scroll position. Simulate WebKit losing
 		// both offsets after the editor has received beforeprint.
@@ -58,12 +59,12 @@ const { chromium } = require('playwright');
 		}
 		await page.emulateMedia({ media: 'screen' });
 
-		// Closing the dialog without saving must restore the title and pan too.
+		// The filename must be available even outside the print events.
 		await page.evaluate(() => {
 			window.printTitles = [];
 			window.print = () => {
-				window.dispatchEvent(new Event('beforeprint'));
 				window.printTitles.push(document.title);
+				window.dispatchEvent(new Event('beforeprint'));
 				window.dispatchEvent(new Event('afterprint'));
 			};
 		});
@@ -76,9 +77,7 @@ const { chromium } = require('playwright');
 			assert.equal(await page.title(), title);
 		}
 		const titles = await page.evaluate(() => window.printTitles);
-		assert.equal(titles.length, 2);
-		assert.notEqual(titles[0], title);
-		assert.equal(titles[0], titles[1]);
+		assert.deepEqual(titles, [title, title]);
 		assert.deepEqual(errors, []);
 		console.log('Print page counts, paper dimensions, viewport position and dialog cancellation passed.');
 	} finally {

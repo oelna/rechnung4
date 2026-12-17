@@ -262,22 +262,28 @@ const money=x=>Number(x).toLocaleString('en-IE',{minimumFractionDigits:2,maximum
 const euro=x=>Number(x).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false})+' €';
 const serial=()=>invoiceFromProject(project);
 const safeName=(name,limit=100)=> (name||'invoice').replace(/[^\p{L}\p{N}_.-]+/gu,'-').slice(0,limit);
-const pdfName=()=>[project.invoice.number.trim()||project.name.trim()||'invoice',project.invoice.buyer.name.trim()].filter(Boolean).join(' - ').replace(/[<>:"/\\|?*\u0000-\u001f]/g,'-').replace(/[. ]+$/g,'').slice(0,180)||'invoice';
+function pdfName() {
+	const number = project.invoice.number.trim() || project.name.trim() || 'invoice';
+	return [number, project.invoice.buyer.name.trim()]
+		.filter(Boolean)
+		.join(' - ')
+		.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
+		.slice(0, 180)
+		.replace(/[. ]+$/g, '') || 'invoice';
+}
+
 let printState = null;
 
 function preparePrint() {
-	// Print / PDF sets the filename before window.print() triggers beforeprint.
 	if (printState) return;
 	const { scrollLeft, scrollTop } = $('#viewport');
-	printState = { title: document.title, scrollLeft, scrollTop };
-	document.title = pdfName();
+	printState = { scrollLeft, scrollTop };
 }
 
 function restoreAfterPrint() {
 	if (!printState) return;
-	const { title, scrollLeft, scrollTop } = printState;
+	const { scrollLeft, scrollTop } = printState;
 	printState = null;
-	document.title = title;
 	// WebKit drops both offsets when print styles remove the scroll container.
 	$('#viewport').scrollTo(scrollLeft, scrollTop);
 }
@@ -451,12 +457,21 @@ function newFrame(type){
 	change('Added ' + types[type].toLowerCase());
   document.querySelector('.frame.selected')?.scrollIntoView({block:'nearest',inline:'nearest'});
 }
-function draw(){
-  $('#project-name').value=project.name;
-  $('#metrics').textContent=project.pages.length+' '+(project.pages.length===1?'page':'pages')+'  ·  EUR';
-  const fit=Object.entries(formats).find(([,v])=>v[0]===page.width&&v[1]===page.height)?.[0]||'Custom';
-  $('#format-caption').textContent=fit+'  ·  '+page.width+' × '+page.height+' mm';
-  drawStructure();drawProperties();drawCanvas();
+function draw() {
+	// Browsers can read the PDF filename before beforeprint or after afterprint.
+	const title = pdfName();
+	if (document.title !== title) document.title = title;
+	$('#project-name').value = project.name;
+	const count = project.pages.length;
+	$('#metrics').textContent = count + (count === 1 ? ' page' : ' pages') + '  ·  EUR';
+	const fit = Object.keys(formats).find(key => {
+		const [width, height] = formats[key];
+		return width === page.width && height === page.height;
+	});
+	$('#format-caption').textContent = (fit || 'Custom') + '  ·  ' + page.width + ' × ' + page.height + ' mm';
+	drawStructure();
+	drawProperties();
+	drawCanvas();
 }
 let structureDrag = null;
 
